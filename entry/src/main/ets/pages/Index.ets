@@ -164,7 +164,8 @@ struct Index {
                         .borderRadius(17)
                         .backgroundColor(this.selectedKey()===ScheduleDate.key(d)?'#3478F6':Color.Transparent)
                       Text(this.lunar(d)).fontSize(8).fontColor('#98A2B3').maxLines(1)
-                      Text(this.shift(d).name).fontSize(9).fontColor(this.shift(d).color).maxLines(1)
+                      Text(this.shift(d).name).width('100%').height(22).textAlign(TextAlign.Center)
+                        .fontSize(8).fontColor(this.shift(d).color).maxLines(2)
                     }.width('100%').height(68).justifyContent(FlexAlign.Center)
                       .onClick(()=>this.selected=d as Date)
                   } else { Column().height(68) }
@@ -222,13 +223,17 @@ struct Index {
               Text('点击班次候选，按顺序加入循环；点击已排列班次可移除').fontSize(11).fontColor('#98A2B3')
               Flex({wrap:FlexWrap.Wrap}) {
                 ForEach(this.config.cycleShiftIds,(id:string,index:number)=>{
-                  Row({space:4}) {
-                    Text((index+1).toString()+'. '+this.config.shifts.find((s:Shift)=>s.id===id)?.name)
+                  Stack({alignContent:Alignment.TopEnd}) {
+                    Text((index+1).toString()+'. '+(this.config.shifts.find((s:Shift)=>s.id===id)?.name??'未知班次'))
                       .fontSize(12).fontColor('#FFFFFF')
-                    Text('×').fontSize(13).fontColor('#FFFFFF')
-                  }.padding({left:10,right:10,top:7,bottom:7}).backgroundColor(
-                    this.config.shifts.find((s:Shift)=>s.id===id)?.color??'#667085')
-                    .borderRadius(16).onClick(()=>this.removeCycleShift(index))
+                      .padding({left:10,right:23,top:9,bottom:9})
+                      .backgroundColor(this.config.shifts.find((s:Shift)=>s.id===id)?.color??'#667085')
+                      .borderRadius(9)
+                    Text('×').width(18).height(18).fontSize(12).fontWeight(FontWeight.Bold)
+                      .fontColor('#FFFFFF').textAlign(TextAlign.Center)
+                      .backgroundColor('#00000044').borderRadius(9)
+                      .onClick(()=>this.removeCycleShift(index))
+                  }
                 },(id:string,index:number)=>index.toString())
               }
               Text('班次候选（点击添加）').fontSize(12).fontColor('#667085')
