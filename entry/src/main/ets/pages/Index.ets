@@ -17,6 +17,7 @@ struct Index {
   @State private newEnd: string = '20:00';
   @State private newColor: string = '#4F8EF7';
   @State private durationText: string = '365';
+  @State private touchStartX: number = 0;
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
   private weekdays: string[] = ['日','一','二','三','四','五','六'];
   private colors: string[] = ['#4F8EF7','#8B72D9','#39A987','#F29D49','#E56B8A','#26A6A1','#64748B','#D6A62C'];
@@ -164,6 +165,16 @@ struct Index {
                 }
               },(_:Date|null,i:number)=>i.toString())
             }.padding({left:8,right:8})
+              .onTouch((event: TouchEvent) => {
+                if (event.type === TouchType.Down && event.touches.length > 0) {
+                  this.touchStartX = event.touches[0].screenX;
+                } else if (event.type === TouchType.Up && event.changedTouches.length > 0) {
+                  const delta = event.changedTouches[0].screenX - this.touchStartX;
+                  if (Math.abs(delta) >= 60) {
+                    this.month = new Date(this.month.getFullYear(), this.month.getMonth() + (delta < 0 ? 1 : -1), 1);
+                  }
+                }
+              })
             Divider().color('#E9EDF3').margin({left:20,right:20,top:8,bottom:12})
             Column({space:10}) {
               Row() {
