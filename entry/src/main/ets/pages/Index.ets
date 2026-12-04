@@ -51,9 +51,15 @@ struct Index {
   private monthLabel(): string { return this.month.getFullYear()+'年'+(this.month.getMonth()+1)+'月'; }
   private lunar(date: Date): string {
     try {
-      const fmt = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { month: 'long', day: 'numeric' });
-      return fmt.format(date);
-    } catch (_) { return ''; }
+      const fmt = new Intl.DateTimeFormat('zh-CN', { calendar: 'chinese', month: 'long', day: 'numeric' });
+      const value = fmt.format(date).replace(/[0-9]{4}年?/g, '').replace(/\\s+/g, '');
+      return value.length > 0 ? value : '农历';
+    } catch (_) {
+      try {
+        const fallback = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { month: 'long', day: 'numeric' });
+        return fallback.format(date);
+      } catch (_) { return '农历'; }
+    }
   }
   private async nextShift(): Promise<void> {
     const current=this.shift(this.selected);
@@ -213,7 +219,7 @@ struct Index {
                 Blank()
                 Text('起始日 '+this.config.anchorDate).fontSize(10).fontColor('#98A2B3')
               }
-              Text('点击班次加入循环序列，按顺序循环执行').fontSize(11).fontColor('#98A2B3')
+              Text('点击班次候选，按顺序加入循环；点击已排列班次可移除').fontSize(11).fontColor('#98A2B3')
               Flex({wrap:FlexWrap.Wrap}) {
                 ForEach(this.config.cycleShiftIds,(id:string,index:number)=>{
                   Row({space:4}) {
@@ -225,7 +231,7 @@ struct Index {
                     .borderRadius(16).onClick(()=>this.removeCycleShift(index))
                 },(id:string,index:number)=>index.toString())
               }
-              Text('添加到循环序列').fontSize(12).fontColor('#667085')
+              Text('班次候选（点击添加）').fontSize(12).fontColor('#667085')
               Flex({wrap:FlexWrap.Wrap}) {
                 ForEach(this.config.shifts,(s:Shift)=>{
                   Button('+ '+s.name).fontSize(12).height(32).backgroundColor('#F0F3F8')
@@ -240,6 +246,17 @@ struct Index {
                   .onChange((v:string)=>this.updateDuration(v))
                 Text('天').fontSize(12).fontColor('#667085')
               }
+              Text('自动生成的排班预览（从起始日开始）').fontSize(12).fontWeight(FontWeight.Bold).fontColor('#344054')
+              ForEach(Array.from({length: Math.min(14, this.config.cycleDaysLimit)}, (_: number, i: number) => i), (i: number) => {
+                const date = new Date(this.config.anchorDate + 'T00:00:00');
+                date.setDate(date.getDate() + i);
+                const shift = this.shift(date);
+                Row() {
+                  Text(ScheduleDate.key(date)).fontSize(11).fontColor('#667085')
+                  Blank()
+                  Text(shift.name).fontSize(11).fontWeight(FontWeight.Medium).fontColor(shift.color)
+                }.padding({top:5,bottom:5})
+              }, (i: number) => i.toString())
               Text('例如设置 365 天，起始日期之后只生成 365 天排班；到期后显示“未排班”。')
                 .fontSize(10).fontColor('#98A2B3')
             }.padding(16).backgroundColor('#FFFFFF').borderRadius(16)
