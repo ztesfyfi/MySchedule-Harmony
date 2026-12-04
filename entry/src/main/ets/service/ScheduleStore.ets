@@ -10,6 +10,9 @@ export class ScheduleStore {
     try {
       const obj=JSON.parse(raw) as ScheduleConfig;
       if(!obj.anchorDate||!obj.cycleShiftIds||obj.cycleShiftIds.length===0) return new ScheduleConfig();
+      if(typeof obj.cycleDaysLimit!=='number'||obj.cycleDaysLimit<=0) obj.cycleDaysLimit=365;
+      if(!obj.overrides) obj.overrides=[];
+      if(!obj.shifts||obj.shifts.length===0) obj.shifts=new ScheduleConfig().shifts;
       return obj;
     } catch (_) { return new ScheduleConfig(); }
   }
