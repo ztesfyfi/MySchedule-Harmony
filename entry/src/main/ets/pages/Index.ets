@@ -1,5 +1,6 @@
 import { promptAction } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
+import { i18n } from '@kit.LocalizationKit';
 import { DayOverride, ScheduleConfig, ScheduleDate, Shift } from '../model/ScheduleModel';
 import { ScheduleStore } from '../service/ScheduleStore';
 
@@ -10,28 +11,31 @@ struct Index {
   @State private selected: Date = new Date();
   @State private config: ScheduleConfig = new ScheduleConfig();
   @State private activeTab: number = 0;
+  @State private showShiftEditor: boolean = false;
+  @State private newShiftName: string = '';
+  @State private newStart: string = '08:00';
+  @State private newEnd: string = '20:00';
+  @State private newColor: string = '#4F8EF7';
+  @State private durationText: string = '365';
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
   private weekdays: string[] = ['日','一','二','三','四','五','六'];
+  private colors: string[] = ['#4F8EF7','#8B72D9','#39A987','#F29D49','#E56B8A','#26A6A1','#64748B','#D6A62C'];
 
   aboutToAppear(): void { this.restore(); }
-
   private async restore(): Promise<void> {
     this.config = await ScheduleStore.load(this.context);
+    this.durationText = this.config.cycleDaysLimit.toString();
   }
-
-  private async save(): Promise<void> {
-    await ScheduleStore.save(this.context,this.config);
-  }
-
+  private async save(): Promise<void> { await ScheduleStore.save(this.context,this.config); }
   private cloneConfig(): ScheduleConfig {
     const c=new ScheduleConfig();
     c.anchorDate=this.config.anchorDate;
     c.cycleShiftIds=[...this.config.cycleShiftIds];
+    c.cycleDaysLimit=this.config.cycleDaysLimit;
     c.shifts=this.config.shifts.map((s: Shift)=>new Shift(s.id,s.name,s.startTime,s.endTime,s.color));
     c.overrides=this.config.overrides.map((o: DayOverride)=>new DayOverride(o.dateKey,o.shiftId));
     return c;
   }
-
   private dates(): (Date|null)[] {
     const first=new Date(this.month.getFullYear(),this.month.getMonth(),1);
     const total=new Date(this.month.getFullYear(),this.month.getMonth()+1,0).getDate();
@@ -41,11 +45,15 @@ struct Index {
     while(list.length%7!==0) list.push(null);
     return list;
   }
-
   private shift(date: Date): Shift { return ScheduleDate.shiftFor(date,this.config); }
   private selectedKey(): string { return ScheduleDate.key(this.selected); }
   private monthLabel(): string { return this.month.getFullYear()+'年'+(this.month.getMonth()+1)+'月'; }
-
+  private lunar(date: Date): string {
+    try {
+      const fmt = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { month: 'long', day: 'numeric' });
+      return fmt.format(date);
+    } catch (_) { return ''; }
+  }
   private async nextShift(): Promise<void> {
     const current=this.shift(this.selected);
     const idx=this.config.shifts.findIndex((s: Shift)=>s.id===current.id);
@@ -58,7 +66,6 @@ struct Index {
     await this.save();
     promptAction.showToast({message:key+' 已单独调整为 '+next.name});
   }
-
   private count(shift: Shift): number {
     let n=0;
     const days=new Date(this.month.getFullYear(),this.month.getMonth()+1,0).getDate();
@@ -67,92 +74,233 @@ struct Index {
     }
     return n;
   }
+  private async addCycleShift(id: string): Promise<void> {
+    this.config.cycleShiftIds.push(id);
+    this.config=this.cloneConfig();
+    await this.save();
+  }
+  private async removeCycleShift(index: number): Promise<void> {
+    if(this.config.cycleShiftIds.length<=1) {
+      promptAction.showToast({message:'循环至少需要一个班次'});
+      return;
+    }
+    this.config.cycleShiftIds.splice(index,1);
+    this.config=this.cloneConfig();
+    await this.save();
+  }
+  private async updateDuration(value: string): Promise<void> {
+    this.durationText=value;
+    const n=parseInt(value);
+    if(!Number.isNaN(n) && n>0 && n<=36500) {
+      this.config.cycleDaysLimit=n;
+      this.config=this.cloneConfig();
+      await this.save();
+    }
+  }
+  private async addShift(): Promise<void> {
+    const name=this.newShiftName.trim();
+    if(name.length===0) {
+      promptAction.showToast({message:'请填写班次名称'});
+      return;
+    }
+    const id='shift_'+new Date().getTime().toString();
+    this.config.shifts.push(new Shift(id,name,this.newStart,this.newEnd,this.newColor));
+    this.config=this.cloneConfig();
+    await this.save();
+    this.newShiftName='';
+    this.showShiftEditor=false;
+    promptAction.showToast({message:'班次已添加'});
+  }
+  private async removeShift(id: string): Promise<void> {
+    if(this.config.shifts.length<=1) return;
+    if(this.config.cycleShiftIds.indexOf(id)>=0) {
+      promptAction.showToast({message:'请先从循环序列中移除该班次'});
+      return;
+    }
+    this.config.shifts=this.config.shifts.filter((s:Shift)=>s.id!==id);
+    this.config=this.cloneConfig();
+    await this.save();
+  }
 
   build() {
     Column() {
       Row() {
         Text('我的排班').fontSize(23).fontWeight(FontWeight.Bold).fontColor('#182230')
         Blank()
-        Text('本地数据').fontSize(12).fontColor('#98A2B3')
-      }.width('100%').padding({left:20,right:20,top:18,bottom:18})
+        Text('万年历 · 农历').fontSize(12).fontColor('#98A2B3')
+      }.width('100%').padding({left:20,right:20,top:18,bottom:16})
 
-      Row() {
-        Text(this.monthLabel()).fontSize(20).fontWeight(FontWeight.Bold).fontColor('#182230')
-        Blank()
-        Button('‹').width(42).height(36).backgroundColor('#EDF2FA').fontColor('#344054')
-          .onClick(()=>this.month=new Date(this.month.getFullYear(),this.month.getMonth()-1,1))
-        Button('›').width(42).height(36).margin({left:8}).backgroundColor('#EDF2FA').fontColor('#344054')
-          .onClick(()=>this.month=new Date(this.month.getFullYear(),this.month.getMonth()+1,1))
-      }.width('100%').padding({left:20,right:20,bottom:14})
-
-      GridRow({columns:7}) {
-        ForEach(this.weekdays,(w:string)=>{
-          GridCol(){ Text(w).width('100%').textAlign(TextAlign.Center).fontSize(12).fontColor('#98A2B3') }
-        },(w:string)=>w)
-      }.padding({left:10,right:10,bottom:8})
-
-      GridRow({columns:7}) {
-        ForEach(this.dates(),(d:Date|null,i:number)=>{
-          GridCol() {
-            if(d!==null) {
-              Column({space:4}) {
-                Text(d.getDate().toString()).width(34).height(34).textAlign(TextAlign.Center)
-                  .fontSize(15).fontWeight(this.selectedKey()===ScheduleDate.key(d)?FontWeight.Bold:FontWeight.Medium)
-                  .fontColor(this.selectedKey()===ScheduleDate.key(d)?'#FFFFFF':'#263445')
-                  .borderRadius(18)
-                  .backgroundColor(this.selectedKey()===ScheduleDate.key(d)?'#3478F6':Color.Transparent)
-                Text(this.shift(d).name).fontSize(10).fontColor(this.shift(d).color).maxLines(1)
-              }.width('100%').height(66).justifyContent(FlexAlign.Center)
-                .onClick(()=>this.selected=d as Date)
-            } else { Column().height(66) }
+      if(this.activeTab===0) {
+        Scroll() {
+          Column() {
+            Row() {
+              Text(this.monthLabel()).fontSize(20).fontWeight(FontWeight.Bold).fontColor('#182230')
+              Blank()
+              Button('‹').width(42).height(36).backgroundColor('#EDF2FA').fontColor('#344054')
+                .onClick(()=>this.month=new Date(this.month.getFullYear(),this.month.getMonth()-1,1))
+              Button('›').width(42).height(36).margin({left:8}).backgroundColor('#EDF2FA').fontColor('#344054')
+                .onClick(()=>this.month=new Date(this.month.getFullYear(),this.month.getMonth()+1,1))
+            }.width('100%').padding({left:20,right:20,bottom:14})
+            GridRow({columns:7}) {
+              ForEach(this.weekdays,(w:string)=>{
+                GridCol(){ Text(w).width('100%').textAlign(TextAlign.Center).fontSize(12).fontColor('#98A2B3') }
+              },(w:string)=>w)
+            }.padding({left:10,right:10,bottom:8})
+            GridRow({columns:7}) {
+              ForEach(this.dates(),(d:Date|null,i:number)=>{
+                GridCol() {
+                  if(d!==null) {
+                    Column({space:2}) {
+                      Text(d.getDate().toString()).width(32).height(32).textAlign(TextAlign.Center)
+                        .fontSize(15).fontWeight(this.selectedKey()===ScheduleDate.key(d)?FontWeight.Bold:FontWeight.Medium)
+                        .fontColor(this.selectedKey()===ScheduleDate.key(d)?'#FFFFFF':'#263445')
+                        .borderRadius(17)
+                        .backgroundColor(this.selectedKey()===ScheduleDate.key(d)?'#3478F6':Color.Transparent)
+                      Text(this.lunar(d)).fontSize(8).fontColor('#98A2B3').maxLines(1)
+                      Text(this.shift(d).name).fontSize(9).fontColor(this.shift(d).color).maxLines(1)
+                    }.width('100%').height(68).justifyContent(FlexAlign.Center)
+                      .onClick(()=>this.selected=d as Date)
+                  } else { Column().height(68) }
+                }
+              },(_:Date|null,i:number)=>i.toString())
+            }.padding({left:8,right:8})
+            Divider().color('#E9EDF3').margin({left:20,right:20,top:8,bottom:12})
+            Column({space:10}) {
+              Row() {
+                Text(this.selectedKey()).fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
+                Blank()
+                Text(this.lunar(this.selected)).fontSize(12).fontColor('#98A2B3')
+              }
+              Row() {
+                Column({space:3}) {
+                  Text(this.shift(this.selected).name).fontSize(19).fontWeight(FontWeight.Bold)
+                    .fontColor(this.shift(this.selected).color)
+                  Text(this.shift(this.selected).startTime.length>0?
+                    this.shift(this.selected).startTime+' - '+this.shift(this.selected).endTime:'')
+                    .fontSize(12).fontColor('#667085')
+                }
+                Blank()
+                Button('调整当天').backgroundColor('#3478F6').fontColor('#FFFFFF')
+                  .onClick(()=>this.nextShift())
+              }
+            }.padding(16).backgroundColor('#FFFFFF').borderRadius(16)
+              .margin({left:16,right:16,top:4,bottom:16})
+            Column({space:10}) {
+              Text('本月统计').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
+              Row({space:8}) {
+                ForEach(this.config.shifts,(s:Shift)=>{
+                  Column({space:5}) {
+                    Text(s.name).fontSize(12).fontColor('#667085')
+                    Text(this.count(s)+' 天').fontSize(20).fontWeight(FontWeight.Bold).fontColor(s.color)
+                  }.layoutWeight(1).padding(10).backgroundColor('#FFFFFF').borderRadius(12)
+                },(s:Shift)=>s.id)
+              }
+            }.padding({left:16,right:16,bottom:16})
+            Column({space:10}) {
+              Row() {
+                Text('循环班表设置').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
+                Blank()
+                Text('起始日 '+this.config.anchorDate).fontSize(10).fontColor('#98A2B3')
+              }
+              Text('点击班次加入循环序列，按顺序循环执行').fontSize(11).fontColor('#98A2B3')
+              Flex({wrap:FlexWrap.Wrap}) {
+                ForEach(this.config.cycleShiftIds,(id:string,index:number)=>{
+                  Row({space:4}) {
+                    Text((index+1).toString()+'. '+this.config.shifts.find((s:Shift)=>s.id===id)?.name)
+                      .fontSize(12).fontColor('#FFFFFF')
+                    Text('×').fontSize(13).fontColor('#FFFFFF')
+                  }.padding({left:10,right:10,top:7,bottom:7}).backgroundColor(
+                    this.config.shifts.find((s:Shift)=>s.id===id)?.color??'#667085')
+                    .borderRadius(16).onClick(()=>this.removeCycleShift(index))
+                },(id:string,index:number)=>index.toString())
+              }
+              Text('添加到循环序列').fontSize(12).fontColor('#667085')
+              Flex({wrap:FlexWrap.Wrap}) {
+                ForEach(this.config.shifts,(s:Shift)=>{
+                  Button('+ '+s.name).fontSize(12).height(32).backgroundColor('#F0F3F8')
+                    .fontColor(s.color).onClick(()=>this.addCycleShift(s.id))
+                },(s:Shift)=>s.id)
+              }
+              Row() {
+                Text('排班持续天数').fontSize(13).fontColor('#344054')
+                Blank()
+                TextInput({text:this.durationText,placeholder:'365'})
+                  .type(InputType.Number).width(90).height(38).backgroundColor('#F4F6F9')
+                  .onChange((v:string)=>this.updateDuration(v))
+                Text('天').fontSize(12).fontColor('#667085')
+              }
+              Text('例如设置 365 天，起始日期之后只生成 365 天排班；到期后显示“未排班”。')
+                .fontSize(10).fontColor('#98A2B3')
+            }.padding(16).backgroundColor('#FFFFFF').borderRadius(16)
+              .margin({left:16,right:16,bottom:20})
           }
-        },(_:Date|null,i:number)=>i.toString())
-      }.padding({left:10,right:10})
-
-      Divider().color('#E9EDF3').margin({left:20,right:20,top:8,bottom:12})
-
-      Column({space:12}) {
-        Row() {
-          Text(this.selectedKey()).fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
-          Blank()
-          Text('单日调整不会改变后续循环').fontSize(10).fontColor('#98A2B3')
-        }
-        Row() {
-          Column({space:3}) {
-            Text(this.shift(this.selected).name).fontSize(19).fontWeight(FontWeight.Bold)
-              .fontColor(this.shift(this.selected).color)
-            Text(this.shift(this.selected).startTime.length>0?
-              this.shift(this.selected).startTime+' - '+this.shift(this.selected).endTime:'休息日')
-              .fontSize(12).fontColor('#667085')
-          }
-          Blank()
-          Button('调整当天').backgroundColor('#3478F6').fontColor('#FFFFFF')
-            .onClick(()=>this.nextShift())
-        }
-      }.padding(16).backgroundColor('#FFFFFF').borderRadius(16)
-        .margin({left:16,right:16,top:4,bottom:16})
-
-      Column({space:10}) {
-        Text('本月统计').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
-        Row({space:8}) {
-          ForEach(this.config.shifts,(s:Shift)=>{
-            Column({space:5}) {
-              Text(s.name).fontSize(12).fontColor('#667085')
-              Text(this.count(s)+' 天').fontSize(20).fontWeight(FontWeight.Bold).fontColor(s.color)
-            }.layoutWeight(1).padding(12).backgroundColor('#FFFFFF').borderRadius(12)
-          },(s:Shift)=>s.id)
-        }
-      }.padding({left:16,right:16})
-
-      Blank()
+        }.layoutWeight(1)
+      } else if(this.activeTab===1) {
+        Scroll() {
+          Column({space:12}) {
+            Row() {
+              Text('班次管理').fontSize(20).fontWeight(FontWeight.Bold).fontColor('#182230')
+              Blank()
+              Button('＋ 添加班次').backgroundColor('#3478F6').fontColor('#FFFFFF')
+                .onClick(()=>this.showShiftEditor=true)
+            }.width('100%')
+            if(this.showShiftEditor) {
+              Column({space:10}) {
+                Text('新建班次').fontSize(16).fontWeight(FontWeight.Bold)
+                TextInput({placeholder:'班次名称，例如：早班',text:this.newShiftName})
+                  .onChange((v:string)=>this.newShiftName=v)
+                Row() {
+                  Text('开始时间').fontSize(12).fontColor('#667085')
+                  TextInput({text:this.newStart}).width(100).onChange((v:string)=>this.newStart=v)
+                  Text('结束时间').fontSize(12).fontColor('#667085')
+                  TextInput({text:this.newEnd}).width(100).onChange((v:string)=>this.newEnd=v)
+                }
+                Text('选择颜色').fontSize(12).fontColor('#667085')
+                Flex({wrap:FlexWrap.Wrap}) {
+                  ForEach(this.colors,(c:string)=>{
+                    Circle().width(28).height(28).fill(c)
+                      .border({width:this.newColor===c?3:0,color:'#243B53'})
+                      .margin(4).onClick(()=>this.newColor=c)
+                  },(c:string)=>c)
+                }
+                Row() {
+                  Button('取消').backgroundColor('#EDF2FA').fontColor('#344054')
+                    .onClick(()=>this.showShiftEditor=false)
+                  Blank()
+                  Button('保存班次').backgroundColor('#3478F6').fontColor('#FFFFFF')
+                    .onClick(()=>this.addShift())
+                }
+              }.padding(16).backgroundColor('#FFFFFF').borderRadius(14)
+            }
+            ForEach(this.config.shifts,(s:Shift)=>{
+              Row({space:12}) {
+                Column().width(5).height(42).backgroundColor(s.color).borderRadius(3)
+                Column({space:4}) {
+                  Text(s.name).fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
+                  Text(s.startTime.length>0?s.startTime+' - '+s.endTime:'休息日')
+                    .fontSize(12).fontColor('#98A2B3')
+                }
+                Blank()
+                Text(s.color).fontSize(10).fontColor('#98A2B3')
+                Button('删除').fontSize(11).height(30).backgroundColor('#FFF0F0').fontColor('#D94848')
+                  .onClick(()=>this.removeShift(s.id))
+              }.padding(14).backgroundColor('#FFFFFF').borderRadius(12)
+            },(s:Shift)=>s.id)
+          }.padding(16)
+        }.layoutWeight(1)
+      } else {
+        Column() {
+          Text(['','','提醒','统计','我的'][this.activeTab]).fontSize(22).fontWeight(FontWeight.Bold)
+          Text('该页面将在后续版本完善').fontSize(13).fontColor('#98A2B3').margin({top:12})
+        }.layoutWeight(1).width('100%').justifyContent(FlexAlign.Center)
+      }
       Row() {
         this.nav('排班',0,'▦')
         this.nav('班次',1,'◷')
         this.nav('提醒',2,'♧')
         this.nav('统计',3,'▥')
         this.nav('我的',4,'●')
-      }.height(60).backgroundColor('#FFFFFF')
-        .border({width:{top:1},color:'#EEF1F5'})
+      }.height(60).backgroundColor('#FFFFFF').border({width:{top:1},color:'#EEF1F5'})
     }.width('100%').height('100%').backgroundColor('#F5F7FA')
   }
 
@@ -162,9 +310,6 @@ struct Index {
       Text(symbol).fontSize(18).fontColor(this.activeTab===index?'#3478F6':'#98A2B3')
       Text(label).fontSize(10).fontColor(this.activeTab===index?'#3478F6':'#98A2B3')
     }.layoutWeight(1).height('100%').justifyContent(FlexAlign.Center)
-      .onClick(()=>{
-        this.activeTab=index;
-        if(index!==0) promptAction.showToast({message:label+'页面正在开发'});
-      })
+      .onClick(()=>this.activeTab=index)
   }
 }
