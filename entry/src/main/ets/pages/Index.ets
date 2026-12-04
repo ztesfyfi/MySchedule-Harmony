@@ -158,17 +158,23 @@ struct Index {
                 GridCol() {
                   if(d!==null) {
                     Column({space:2}) {
-                      Text(d.getDate().toString()).width(32).height(32).textAlign(TextAlign.Center)
-                        .fontSize(15).fontWeight(this.selectedKey()===ScheduleDate.key(d)?FontWeight.Bold:FontWeight.Medium)
-                        .fontColor(this.selectedKey()===ScheduleDate.key(d)?'#FFFFFF':'#263445')
-                        .borderRadius(17)
-                        .backgroundColor(this.selectedKey()===ScheduleDate.key(d)?'#3478F6':Color.Transparent)
-                      Text(this.lunar(d)).fontSize(8).fontColor('#98A2B3').maxLines(1)
-                      Text(this.shift(d).name).width('100%').height(22).textAlign(TextAlign.Center)
+                      Row({space:3}) {
+                        Text(d.getDate().toString()).width(27).height(28).textAlign(TextAlign.Center)
+                          .fontSize(15).fontWeight(this.selectedKey()===ScheduleDate.key(d)?FontWeight.Bold:FontWeight.Medium)
+                          .fontColor(this.selectedKey()===ScheduleDate.key(d)?'#FFFFFF':'#263445')
+                          .borderRadius(15)
+                          .backgroundColor(this.selectedKey()===ScheduleDate.key(d)?'#3478F6':Color.Transparent)
+                        Column({space:0}) {
+                          ForEach(this.lunar(d).split('').slice(0,3),(ch:string,index:number)=>{
+                            Text(ch).fontSize(7).fontColor('#98A2B3').height(8).textAlign(TextAlign.Center)
+                          },(ch:string,index:number)=>index.toString())
+                        }.justifyContent(FlexAlign.Center)
+                      }.width('100%').height(29).justifyContent(FlexAlign.Center)
+                      Text(this.shift(d).name).width('100%').height(20).textAlign(TextAlign.Center)
                         .fontSize(8).fontColor(this.shift(d).color).maxLines(2)
-                    }.width('100%').height(68).justifyContent(FlexAlign.Center)
+                    }.width('100%').height(56).justifyContent(FlexAlign.Center)
                       .onClick(()=>this.selected=d as Date)
-                  } else { Column().height(68) }
+                  } else { Column().height(56) }
                 }
               },(_:Date|null,i:number)=>i.toString())
             }.padding({left:8,right:8})
