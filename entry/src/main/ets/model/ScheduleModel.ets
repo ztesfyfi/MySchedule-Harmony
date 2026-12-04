@@ -15,6 +15,7 @@ export class DayOverride {
 export class ScheduleConfig {
   anchorDate: string = ScheduleDate.key(new Date());
   cycleShiftIds: string[] = ['day','night','off'];
+  cycleDaysLimit: number = 365;
   shifts: Shift[] = [
     new Shift('day','白班','08:00','20:00','#4F8EF7'),
     new Shift('night','夜班','20:00','08:00','#8B72D9'),
@@ -33,10 +34,15 @@ export class ScheduleDate {
   static shiftFor(date: Date,c: ScheduleConfig): Shift {
     const key=ScheduleDate.key(date);
     const override=c.overrides.find((x: DayOverride)=>x.dateKey===key);
+    const dayOffset=ScheduleDate.distance(new Date(c.anchorDate+'T00:00:00'),date);
+    if (!override && (dayOffset<0 || dayOffset>=c.cycleDaysLimit)) {
+      return new Shift('none','未排班','','','#B8C0CC');
+    }
     const n=c.cycleShiftIds.length;
-    const idx=((ScheduleDate.distance(new Date(c.anchorDate+'T00:00:00'),date)%n)+n)%n;
+    if (n===0) return new Shift('none','未排班','','','#B8C0CC');
+    const idx=((dayOffset%n)+n)%n;
     const id=override ? override.shiftId : c.cycleShiftIds[idx];
     const found=c.shifts.find((s: Shift)=>s.id===id);
-    return found ? found : c.shifts[c.shifts.length-1];
+    return found ? found : new Shift('none','未排班','','','#B8C0CC');
   }
 }
