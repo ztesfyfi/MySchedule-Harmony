@@ -104,29 +104,55 @@ struct Index {
       await this.save();
     }
   }
+  private beginEditShift(s: Shift): void {
+    this.editingShiftId=s.id;
+    this.newShiftName=s.name;
+    this.newStart=s.startTime;
+    this.newEnd=s.endTime;
+    this.newColor=s.color;
+    this.showShiftEditor=true;
+  }
   private async addShift(): Promise<void> {
     const name=this.newShiftName.trim();
     if(name.length===0) {
       promptAction.showToast({message:'请填写班次名称'});
       return;
     }
-    const id='shift_'+new Date().getTime().toString();
-    this.config.shifts.push(new Shift(id,name,this.newStart,this.newEnd,this.newColor));
+    if(this.config.shifts.some((s:Shift)=>s.name===name && s.id!==this.editingShiftId)) {
+      promptAction.showToast({message:'班次名称已存在'});
+      return;
+    }
+    const isEditing=this.editingShiftId.length>0;
+    if(isEditing) {
+      const target=this.config.shifts.find((s:Shift)=>s.id===this.editingShiftId);
+      if(target) {
+        target.name=name;
+        target.startTime=this.newStart;
+        target.endTime=this.newEnd;
+        target.color=this.newColor;
+      }
+    } else {
+      const id='shift_'+new Date().getTime().toString();
+      this.config.shifts.push(new Shift(id,name,this.newStart,this.newEnd,this.newColor));
+    }
     this.config=this.cloneConfig();
     await this.save();
     this.newShiftName='';
+    this.editingShiftId='';
     this.showShiftEditor=false;
-    promptAction.showToast({message:'班次已添加'});
+    promptAction.showToast({message:isEditing?'班次已修改':'班次已添加'});
   }
   private async removeShift(id: string): Promise<void> {
-    if(this.config.shifts.length<=1) return;
-    if(this.config.cycleShiftIds.indexOf(id)>=0) {
-      promptAction.showToast({message:'请先从循环序列中移除该班次'});
+    if(this.config.shifts.length<=1) {
+      promptAction.showToast({message:'至少保留一个班次'});
       return;
     }
     this.config.shifts=this.config.shifts.filter((s:Shift)=>s.id!==id);
+    this.config.cycleShiftIds=this.config.cycleShiftIds.filter((x:string)=>x!==id);
+    this.config.overrides=this.config.overrides.filter((o:DayOverride)=>o.shiftId!==id);
     this.config=this.cloneConfig();
     await this.save();
+    promptAction.showToast({message:'班次及其循环引用、单日覆盖已删除'});
   }
 
   build() {
@@ -281,11 +307,15 @@ struct Index {
               Text('班次管理').fontSize(20).fontWeight(FontWeight.Bold).fontColor('#182230')
               Blank()
               Button('＋ 添加班次').backgroundColor('#3478F6').fontColor('#FFFFFF')
-                .onClick(()=>this.showShiftEditor=true)
+                .onClick(()=>{
+                  this.editingShiftId=''; this.newShiftName='';
+                  this.newStart='08:00'; this.newEnd='20:00'; this.newColor=this.colors[0];
+                  this.showShiftEditor=true;
+                })
             }.width('100%')
             if(this.showShiftEditor) {
               Column({space:10}) {
-                Text('新建班次').fontSize(16).fontWeight(FontWeight.Bold)
+                Text(this.editingShiftId.length>0?'编辑班次':'新建班次').fontSize(16).fontWeight(FontWeight.Bold)
                 TextInput({placeholder:'班次名称，例如：早班',text:this.newShiftName})
                   .onChange((v:string)=>this.newShiftName=v)
                 Row() {
@@ -304,9 +334,9 @@ struct Index {
                 }
                 Row() {
                   Button('取消').backgroundColor('#EDF2FA').fontColor('#344054')
-                    .onClick(()=>this.showShiftEditor=false)
+                    .onClick(()=>{this.showShiftEditor=false;this.editingShiftId='';})
                   Blank()
-                  Button('保存班次').backgroundColor('#3478F6').fontColor('#FFFFFF')
+                  Button(this.editingShiftId.length>0?'保存修改':'保存班次').backgroundColor('#3478F6').fontColor('#FFFFFF')
                     .onClick(()=>this.addShift())
                 }
               }.padding(16).backgroundColor('#FFFFFF').borderRadius(14)
@@ -321,6 +351,8 @@ struct Index {
                 }
                 Blank()
                 Text(s.color).fontSize(10).fontColor('#98A2B3')
+                Button('编辑').fontSize(11).height(30).backgroundColor('#EDF2FA').fontColor('#344054')
+                  .onClick(()=>this.beginEditShift(s))
                 Button('删除').fontSize(11).height(30).backgroundColor('#FFF0F0').fontColor('#D94848')
                   .onClick(()=>this.removeShift(s.id))
               }.padding(14).backgroundColor('#FFFFFF').borderRadius(12)
