@@ -234,46 +234,55 @@ struct Index {
                   .onClick(()=>this.nextShift())
               }
             }.padding(16).backgroundColor('#FFFFFF').borderRadius(16)
-              .margin({left:16,right:16,top:4,bottom:16})
-            Column({space:10}) {
+              .margin({left:16,right:16,top:2,bottom:8})
+            Column({space:6}) {
               Text('本月统计').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
               Row({space:8}) {
                 ForEach(this.config.shifts,(s:Shift)=>{
                   Column({space:5}) {
                     Text(s.name).fontSize(12).fontColor('#667085')
                     Text(this.count(s)+' 天').fontSize(20).fontWeight(FontWeight.Bold).fontColor(s.color)
-                  }.layoutWeight(1).padding(10).backgroundColor('#FFFFFF').borderRadius(12)
+                  }.layoutWeight(1).padding({left:6,right:6,top:6,bottom:6}).backgroundColor('#FFFFFF').borderRadius(12)
                 },(s:Shift)=>s.id)
               }
-            }.padding({left:16,right:16,bottom:16})
-            Column({space:10}) {
+            }.padding({left:16,right:16,bottom:10})
+            Column({space:7}) {
               Row() {
+                Row() {
                 Text('循环班表设置').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
                 Blank()
                 Text('起始日 '+this.config.anchorDate).fontSize(10).fontColor('#98A2B3')
               }
-              Text('点击班次候选，按顺序加入循环；点击已排列班次可移除').fontSize(11).fontColor('#98A2B3')
+              Text('班次候选（点击添加）').fontSize(12).fontColor('#667085')
+              Flex({wrap:FlexWrap.Wrap}) {
+                ForEach(this.config.shifts,(s:Shift)=>{
+                  Button('+ '+s.name).fontSize(12).height(32)
+                    .backgroundColor(s.color+'22').fontColor(s.color)
+                    .border({width:1,color:s.color+'66'})
+                    .onClick(()=>this.addCycleShift(s.id))
+                },(s:Shift)=>s.id)
+              }
+              Text('排列好的班表 · 点击右上角 × 删除').fontSize(12).fontWeight(FontWeight.Bold).fontColor('#344054')
               Flex({wrap:FlexWrap.Wrap}) {
                 ForEach(this.config.cycleShiftIds,(id:string,index:number)=>{
+                  const shift=this.config.shifts.find((s:Shift)=>s.id===id);
+                  const tint=shift?.color??'#667085';
                   Stack({alignContent:Alignment.TopEnd}) {
-                    Text((index+1).toString()+'. '+(this.config.shifts.find((s:Shift)=>s.id===id)?.name??'未知班次'))
-                      .fontSize(12).fontColor('#FFFFFF')
+                    Text((index+1).toString()+'. '+(shift?.name??'未知班次'))
+                      .fontSize(12).fontColor(tint)
                       .padding({left:10,right:23,top:9,bottom:9})
-                      .backgroundColor(this.config.shifts.find((s:Shift)=>s.id===id)?.color??'#667085')
+                      .backgroundColor(tint+'22')
+                      .border({width:1,color:tint+'88'})
                       .borderRadius(9)
                     Text('×').width(18).height(18).fontSize(12).fontWeight(FontWeight.Bold)
-                      .fontColor('#FFFFFF').textAlign(TextAlign.Center)
-                      .backgroundColor('#00000044').borderRadius(9)
+                      .fontColor(tint).textAlign(TextAlign.Center)
+                      .backgroundColor(tint+'33').borderRadius(9)
                       .onClick(()=>this.removeCycleShift(index))
                   }
                 },(id:string,index:number)=>index.toString())
               }
-              Text('班次候选（点击添加）').fontSize(12).fontColor('#667085')
-              Flex({wrap:FlexWrap.Wrap}) {
-                ForEach(this.config.shifts,(s:Shift)=>{
-                  Button('+ '+s.name).fontSize(12).height(32).backgroundColor('#F0F3F8')
-                    .fontColor(s.color).onClick(()=>this.addCycleShift(s.id))
-                },(s:Shift)=>s.id)
+              if(this.config.cycleShiftIds.length===0) {
+                Text('还没有添加班次').fontSize(11).fontColor('#98A2B3')
               }
               Row() {
                 Text('排班持续天数').fontSize(13).fontColor('#344054')
@@ -283,21 +292,10 @@ struct Index {
                   .onChange((v:string)=>this.updateDuration(v))
                 Text('天').fontSize(12).fontColor('#667085')
               }
-              Text('自动生成的排班预览（从起始日开始）').fontSize(12).fontWeight(FontWeight.Bold).fontColor('#344054')
-              ForEach(Array.from({length: Math.min(14, this.config.cycleDaysLimit)}, (_: number, i: number) => i), (i: number) => {
-                const date = new Date(this.config.anchorDate + 'T00:00:00');
-                date.setDate(date.getDate() + i);
-                const shift = this.shift(date);
-                Row() {
-                  Text(ScheduleDate.key(date)).fontSize(11).fontColor('#667085')
-                  Blank()
-                  Text(shift.name).fontSize(11).fontWeight(FontWeight.Medium).fontColor(shift.color)
-                }.padding({top:5,bottom:5})
-              }, (i: number) => i.toString())
               Text('例如设置 365 天，起始日期之后只生成 365 天排班；到期后显示“未排班”。')
                 .fontSize(10).fontColor('#98A2B3')
-            }.padding(16).backgroundColor('#FFFFFF').borderRadius(16)
-              .margin({left:16,right:16,bottom:20})
+            }.padding(12).backgroundColor('#FFFFFF').borderRadius(16)
+              .margin({left:16,right:16,bottom:12})
           }
         }.layoutWeight(1)
       } else if(this.activeTab===1) {
