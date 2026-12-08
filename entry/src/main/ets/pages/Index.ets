@@ -13,6 +13,7 @@ struct Index {
   @State private activeTab: number = 0;
   @State private showShiftEditor: boolean = false;
   @State private showDayShiftPicker: boolean = false;
+  @State private showCycleSettings: boolean = true;
   @State private newShiftName: string = '';
   @State private newStart: string = '08:00';
   @State private newEnd: string = '20:00';
@@ -170,10 +171,12 @@ struct Index {
   build() {
     Column() {
       Row() {
-        Text('我的排班').fontSize(21).fontWeight(FontWeight.Bold).fontColor('#182230')
-        Blank()
-        Text('万年历 · 农历').fontSize(12).fontColor('#98A2B3')
-      }.width('100%').padding({left:16,right:16,top:12,bottom:8})
+        Text('我的排班').fontSize(21).fontWeight(FontWeight.Bold).fontColor('#182230').layoutWeight(1)
+        Button('📝 调整班次').height(30).fontSize(11).backgroundColor('#EDF2FA').fontColor('#344054')
+          .onClick(()=>this.showDayShiftPicker=true)
+        Button('设置循环班表').height(30).fontSize(11).margin({left:6}).backgroundColor('#3478F6').fontColor('#FFFFFF')
+          .onClick(()=>this.showCycleSettings=!this.showCycleSettings)
+      }.width('100%').padding({left:12,right:12,top:4,bottom:3})
 
       if(this.activeTab===0) {
         Scroll() {
@@ -195,7 +198,7 @@ struct Index {
               ForEach(this.dates(),(d:Date|null,i:number)=>{
                 GridCol() {
                   if(d!==null) {
-                    Column({space:2}) {
+                    Column({space:0}) {
                       Row({space:3}) {
                         Text(d.getDate().toString()).width(27).height(28).textAlign(TextAlign.Center)
                           .fontSize(15).fontWeight(this.selectedKey()===ScheduleDate.key(d)?FontWeight.Bold:FontWeight.Medium)
@@ -207,13 +210,13 @@ struct Index {
                             Text(ch).fontSize(7).fontColor('#98A2B3').height(8).textAlign(TextAlign.Center)
                           },(ch:string,index:number)=>index.toString())
                         }.justifyContent(FlexAlign.Center)
-                      }.width('100%').height(29).justifyContent(FlexAlign.Center)
+                      }.width('100%').height(24).justifyContent(FlexAlign.Center)
                       Text(this.shift(d).name).width('100%').height(20).textAlign(TextAlign.Center)
                         .fontSize(8).fontColor(this.shift(d).color).maxLines(2)
-                    }.width('100%').height(56).justifyContent(FlexAlign.Center)
+                    }.width('100%').height(48).justifyContent(FlexAlign.Center)
                       .onClick(()=>this.selected=d as Date)
                       .gesture(LongPressGesture().onAction(()=>{this.selected=d as Date;this.showDayShiftPicker=true}))
-                  } else { Column().height(56) }
+                  } else { Column().height(48) }
                 }
               },(_:Date|null,i:number)=>i.toString())
             }.padding({left:8,right:8})
@@ -253,12 +256,13 @@ struct Index {
               Row({space:8}) {
                 ForEach(this.orderedShifts(),(s:Shift)=>{
                   Column({space:4}) {
-                    Text(s.name).fontSize(11).fontColor('#FFFFFF').padding({left:7,right:7,top:3,bottom:3}).backgroundColor(s.color).borderRadius(6)
+                    Text(s.name).fontSize(9).fontColor('#FFFFFF').padding({left:7,right:7,top:2,bottom:2}).backgroundColor(s.color).borderRadius(5)
                     Text(this.count(s)+' 天').fontSize(17).fontWeight(FontWeight.Bold).fontColor(s.color)
                   }.layoutWeight(1).padding({left:5,right:5,top:5,bottom:5}).backgroundColor('#FFFFFF').borderRadius(10)
                 },(s:Shift)=>s.id)
               }
             }.padding({left:16,right:16,bottom:10})
+            if(this.showCycleSettings) {
             Column({space:7}) {
               Row() {
                 Row() {
@@ -309,6 +313,7 @@ struct Index {
                 .fontSize(10).fontColor('#98A2B3')
             }.padding(12).backgroundColor('#FFFFFF').borderRadius(16)
               .margin({left:16,right:16,bottom:12})
+            }
           }
         }.layoutWeight(1)
       } else if(this.activeTab===1) {
