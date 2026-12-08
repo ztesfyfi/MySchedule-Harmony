@@ -170,10 +170,10 @@ struct Index {
   build() {
     Column() {
       Row() {
-        Text('我的排班').fontSize(23).fontWeight(FontWeight.Bold).fontColor('#182230')
+        Text('我的排班').fontSize(21).fontWeight(FontWeight.Bold).fontColor('#182230')
         Blank()
         Text('万年历 · 农历').fontSize(12).fontColor('#98A2B3')
-      }.width('100%').padding({left:20,right:20,top:18,bottom:16})
+      }.width('100%').padding({left:16,right:16,top:12,bottom:8})
 
       if(this.activeTab===0) {
         Scroll() {
@@ -185,12 +185,12 @@ struct Index {
                 .onClick(()=>this.month=new Date(this.month.getFullYear(),this.month.getMonth()-1,1))
               Button('›').width(32).height(28).margin({left:8}).backgroundColor('#EDF2FA').fontColor('#344054')
                 .onClick(()=>this.month=new Date(this.month.getFullYear(),this.month.getMonth()+1,1))
-            }.width('100%').padding({left:12,right:12,bottom:5})
+            }.width('100%').padding({left:12,right:12,top:0,bottom:3})
             GridRow({columns:7}) {
               ForEach(this.weekdays,(w:string)=>{
                 GridCol(){ Text(w).width('100%').textAlign(TextAlign.Center).fontSize(11).fontColor('#98A2B3') }
               },(w:string)=>w)
-            }.padding({left:8,right:8,bottom:3})
+            }.padding({left:8,right:8,bottom:1})
             GridRow({columns:7}) {
               ForEach(this.dates(),(d:Date|null,i:number)=>{
                 GridCol() {
@@ -244,18 +244,18 @@ struct Index {
                 }
                 Blank()
                 Button('调整当天').backgroundColor('#3478F6').fontColor('#FFFFFF')
-                  .onClick(()=>this.nextShift())
+                  .onClick(()=>this.showDayShiftPicker=true)
               }
             }.padding(12).backgroundColor('#FFFFFF').borderRadius(14)
               .margin({left:12,right:12,top:1,bottom:5})
             Column({space:6}) {
               Text('本月统计').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
               Row({space:8}) {
-                ForEach(this.config.shifts,(s:Shift)=>{
-                  Column({space:5}) {
-                    Text(s.name).fontSize(12).fontColor('#667085')
-                    Text(this.count(s)+' 天').fontSize(20).fontWeight(FontWeight.Bold).fontColor(s.color)
-                  }.layoutWeight(1).padding({left:6,right:6,top:6,bottom:6}).backgroundColor('#FFFFFF').borderRadius(12)
+                ForEach(this.orderedShifts(),(s:Shift)=>{
+                  Column({space:4}) {
+                    Text(s.name).fontSize(11).fontColor('#FFFFFF').padding({left:7,right:7,top:3,bottom:3}).backgroundColor(s.color).borderRadius(6)
+                    Text(this.count(s)+' 天').fontSize(17).fontWeight(FontWeight.Bold).fontColor(s.color)
+                  }.layoutWeight(1).padding({left:5,right:5,top:5,bottom:5}).backgroundColor('#FFFFFF').borderRadius(10)
                 },(s:Shift)=>s.id)
               }
             }.padding({left:16,right:16,bottom:10})
