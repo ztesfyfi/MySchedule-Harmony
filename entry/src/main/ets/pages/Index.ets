@@ -176,7 +176,7 @@ struct Index {
           .onClick(()=>this.showDayShiftPicker=true)
         Button('设置循环班表').height(30).fontSize(11).margin({left:6}).backgroundColor('#3478F6').fontColor('#FFFFFF')
           .onClick(()=>this.showCycleSettings=!this.showCycleSettings)
-      }.width('100%').padding({left:12,right:12,top:4,bottom:3})
+      }.width('100%').padding({left:12,right:12,top:12,bottom:3})
 
       if(this.activeTab===0) {
         Scroll() {
