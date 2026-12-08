@@ -12,6 +12,7 @@ struct Index {
   @State private config: ScheduleConfig = new ScheduleConfig();
   @State private activeTab: number = 0;
   @State private showShiftEditor: boolean = false;
+  @State private showDayShiftPicker: boolean = false;
   @State private newShiftName: string = '';
   @State private newStart: string = '08:00';
   @State private newEnd: string = '20:00';
@@ -60,6 +61,17 @@ struct Index {
         return fallback.format(date);
       } catch (_) { return '农历'; }
     }
+  }
+  private async replaceSelectedShift(id: string): Promise<void> {
+    const key=this.selectedKey();
+    const found=this.config.overrides.find((o: DayOverride)=>o.dateKey===key);
+    if(found) found.shiftId=id;
+    else this.config.overrides.push(new DayOverride(key,id));
+    this.config=this.cloneConfig();
+    await this.save();
+    this.showDayShiftPicker=false;
+    const name=this.config.shifts.find((s:Shift)=>s.id===id)?.name??'班次';
+    promptAction.showToast({message:key+' 已单独调整为 '+name});
   }
   private async nextShift(): Promise<void> {
     const current=this.shift(this.selected);
@@ -167,18 +179,18 @@ struct Index {
         Scroll() {
           Column() {
             Row() {
-              Text(this.monthLabel()).fontSize(20).fontWeight(FontWeight.Bold).fontColor('#182230')
+              Text(this.monthLabel()).fontSize(17).fontWeight(FontWeight.Bold).fontColor('#182230')
               Blank()
-              Button('‹').width(42).height(36).backgroundColor('#EDF2FA').fontColor('#344054')
+              Button('‹').width(32).height(28).backgroundColor('#EDF2FA').fontColor('#344054')
                 .onClick(()=>this.month=new Date(this.month.getFullYear(),this.month.getMonth()-1,1))
-              Button('›').width(42).height(36).margin({left:8}).backgroundColor('#EDF2FA').fontColor('#344054')
+              Button('›').width(32).height(28).margin({left:8}).backgroundColor('#EDF2FA').fontColor('#344054')
                 .onClick(()=>this.month=new Date(this.month.getFullYear(),this.month.getMonth()+1,1))
-            }.width('100%').padding({left:20,right:20,bottom:14})
+            }.width('100%').padding({left:12,right:12,bottom:5})
             GridRow({columns:7}) {
               ForEach(this.weekdays,(w:string)=>{
-                GridCol(){ Text(w).width('100%').textAlign(TextAlign.Center).fontSize(12).fontColor('#98A2B3') }
+                GridCol(){ Text(w).width('100%').textAlign(TextAlign.Center).fontSize(11).fontColor('#98A2B3') }
               },(w:string)=>w)
-            }.padding({left:10,right:10,bottom:8})
+            }.padding({left:8,right:8,bottom:3})
             GridRow({columns:7}) {
               ForEach(this.dates(),(d:Date|null,i:number)=>{
                 GridCol() {
@@ -200,6 +212,7 @@ struct Index {
                         .fontSize(8).fontColor(this.shift(d).color).maxLines(2)
                     }.width('100%').height(56).justifyContent(FlexAlign.Center)
                       .onClick(()=>this.selected=d as Date)
+                      .gesture(LongPressGesture().onAction(()=>{this.selected=d as Date;this.showDayShiftPicker=true}))
                   } else { Column().height(56) }
                 }
               },(_:Date|null,i:number)=>i.toString())
@@ -233,8 +246,8 @@ struct Index {
                 Button('调整当天').backgroundColor('#3478F6').fontColor('#FFFFFF')
                   .onClick(()=>this.nextShift())
               }
-            }.padding(16).backgroundColor('#FFFFFF').borderRadius(16)
-              .margin({left:16,right:16,top:2,bottom:8})
+            }.padding(12).backgroundColor('#FFFFFF').borderRadius(14)
+              .margin({left:12,right:12,top:1,bottom:5})
             Column({space:6}) {
               Text('本月统计').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
               Row({space:8}) {
@@ -362,6 +375,24 @@ struct Index {
           Text(['','','提醒','统计','我的'][this.activeTab]).fontSize(22).fontWeight(FontWeight.Bold)
           Text('该页面将在后续版本完善').fontSize(13).fontColor('#98A2B3').margin({top:12})
         }.layoutWeight(1).width('100%').justifyContent(FlexAlign.Center)
+      }
+      if(this.showDayShiftPicker) {
+        Column({space:10}) {
+          Text(this.selectedKey()+' · 替换当天班次').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
+          Text('只修改这一天，不影响后续循环排班').fontSize(12).fontColor('#98A2B3')
+          ForEach(this.config.shifts,(s:Shift)=>{
+            Row({space:10}) {
+              Column().width(5).height(28).backgroundColor(s.color).borderRadius(3)
+              Text(s.name).fontSize(14).fontColor('#344054')
+              Blank()
+              if(this.shift(this.selected).id===s.id) Text('当前').fontSize(11).fontColor('#3478F6')
+            }.width('100%').padding(8).backgroundColor('#F5F7FA').borderRadius(8)
+              .onClick(()=>this.replaceSelectedShift(s.id))
+          },(s:Shift)=>s.id)
+          Button('取消').width('100%').backgroundColor('#EDF2FA').fontColor('#344054')
+            .onClick(()=>this.showDayShiftPicker=false)
+        }.padding(18).width('86%').backgroundColor('#FFFFFF').borderRadius(16)
+          .position({x:'7%',y:'25%'})
       }
       Row() {
         this.nav('排班',0,'▦')
