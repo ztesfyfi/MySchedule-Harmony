@@ -243,7 +243,7 @@ struct Index {
                     .fontSize(12).fontColor('#667085')
                 }
                 Blank()
-                Button('调整当天').backgroundColor('#3478F6').fontColor('#FFFFFF')
+                Button('📝 调整当天').backgroundColor('#3478F6').fontColor('#FFFFFF')
                   .onClick(()=>this.showDayShiftPicker=true)
               }
             }.padding(12).backgroundColor('#FFFFFF').borderRadius(14)
