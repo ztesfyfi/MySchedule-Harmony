@@ -56,23 +56,29 @@ struct Index {
     if (year < currentYear || year > currentYear + 2) return;
     const total = new Date(year, month.getMonth() + 1, 0).getDate();
     const updates: Record<string, string> = {};
-    for (let day = 1; day <= total; day++) {
-      const date = year.toString() + '-' + (month.getMonth() + 1).toString().padStart(2, '0') + '-' + day.toString().padStart(2, '0');
-      const client = http.createHttp();
-      try {
-        const response = await client.request(
-          'https://data.weather.gov.hk/weatherAPI/opendata/lunardate.php?date=' + date,
-          { method: http.RequestMethod.GET, expectDataType: http.HttpDataType.STRING, connectTimeout: 5000, readTimeout: 5000 }
-        );
-        if (response.responseCode === 200 && typeof response.result === 'string') {
-          const data = JSON.parse(response.result) as Record<string, string>;
-          const lunar = data['LunarDate'] ?? '';
-          if (lunar.length > 0) updates[date] = lunar.replace('閏', '闰').replace('臘', '腊');
-        }
-      } catch (_) {
-      } finally {
-        client.destroy();
+    for (let start = 1; start <= total; start += 5) {
+      const tasks: Promise<void>[] = [];
+      for (let day = start; day <= Math.min(start + 4, total); day++) {
+        tasks.push((async (): Promise<void> => {
+          const date = year.toString() + '-' + (month.getMonth() + 1).toString().padStart(2, '0') + '-' + day.toString().padStart(2, '0');
+          const client = http.createHttp();
+          try {
+            const response = await client.request(
+              'https://data.weather.gov.hk/weatherAPI/opendata/lunardate.php?date=' + date,
+              { method: http.RequestMethod.GET, expectDataType: http.HttpDataType.STRING, connectTimeout: 5000, readTimeout: 5000 }
+            );
+            if (response.responseCode === 200 && typeof response.result === 'string') {
+              const data = JSON.parse(response.result) as Record<string, string>;
+              const lunar = data['LunarDate'] ?? '';
+              if (lunar.length > 0) updates[date] = lunar.replace('閏', '闰').replace('臘', '腊');
+            }
+          } catch (_) {
+          } finally {
+            client.destroy();
+          }
+        })());
       }
+      await Promise.all(tasks);
     }
     if (Object.keys(updates).length > 0) {
       this.lunarDates = { ...this.lunarDates, ...updates };
