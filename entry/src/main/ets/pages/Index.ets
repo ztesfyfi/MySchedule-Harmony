@@ -53,13 +53,15 @@ struct Index {
   private monthLabel(): string { return this.month.getFullYear()+'年'+(this.month.getMonth()+1)+'月'; }
   private lunar(date: Date): string {
     try {
-      const fmt = new Intl.DateTimeFormat('zh-CN', { calendar: 'chinese', month: 'long', day: 'numeric' });
-      const value = fmt.format(date).replace(/[0-9]{4}年?/g, '').replace(/\\s+/g, '');
+      const stableDate = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12));
+      const fmt = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { timeZone: 'Asia/Shanghai', calendar: 'chinese', month: 'long', day: 'numeric' });
+      const value = fmt.format(stableDate).replace(/[0-9]{4}年?/g, '').replace(/\\s+/g, '');
       return value.length > 0 ? value : '农历';
     } catch (_) {
       try {
-        const fallback = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { month: 'long', day: 'numeric' });
-        return fallback.format(date);
+        const stableDate = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12));
+        const fallback = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric' });
+        return fallback.format(stableDate);
       } catch (_) { return '农历'; }
     }
   }
