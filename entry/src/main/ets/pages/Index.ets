@@ -2,6 +2,8 @@ import { promptAction } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { i18n } from '@kit.LocalizationKit';
 import { util } from '@kit.ArkTS';
+import { http } from '@kit.NetworkKit';
+import { preferences } from '@kit.ArkData';
 import { DayOverride, ScheduleConfig, ScheduleDate, Shift } from '../model/ScheduleModel';
 import { ScheduleStore } from '../service/ScheduleStore';
 
@@ -26,15 +28,65 @@ struct Index {
   private weekdays: string[] = ['日','一','二','三','四','五','六'];
   private colors: string[] = ['#4F8EF7','#8B72D9','#39A987','#F29D49','#E56B8A','#26A6A1','#64748B','#D6A62C'];
 
-  aboutToAppear(): void { this.restore(); this.loadLunarData(); }
+  aboutToAppear(): void { this.initialize(); }
+  private async initialize(): Promise<void> {
+    await this.restore();
+    await this.loadLunarData();
+    await this.fetchHkoMonth(this.month);
+  }
   private async loadLunarData(): Promise<void> {
+    let bundled: Record<string, string> = {};
     try {
       const bytes = await this.context.resourceManager.getRawFileContent('lunar_dates.json');
-      const json = new util.TextDecoder().decode(bytes);
-      this.lunarDates = JSON.parse(json) as Record<string, string>;
-    } catch (_) {
-      this.lunarDates = {};
+      bundled = JSON.parse(new util.TextDecoder().decode(bytes)) as Record<string, string>;
+    } catch (_) {}
+    try {
+      const p = await preferences.getPreferences(this.context, { name: 'hko_lunar_cache' });
+      const raw = await p.get('dates', '{}');
+      if (typeof raw === 'string' && raw.length > 0) {
+        this.lunarDates = { ...bundled, ...(JSON.parse(raw) as Record<string, string>) };
+        return;
+      }
+    } catch (_) {}
+    this.lunarDates = bundled;
+  }
+  private async fetchHkoMonth(month: Date): Promise<void> {
+    const year = month.getFullYear();
+    const currentYear = new Date().getFullYear();
+    if (year < currentYear || year > currentYear + 2) return;
+    const total = new Date(year, month.getMonth() + 1, 0).getDate();
+    const client = http.createHttp();
+    const updates: Record<string, string> = {};
+    try {
+      for (let day = 1; day <= total; day++) {
+        const date = year.toString() + '-' + (month.getMonth() + 1).toString().padStart(2, '0') + '-' + day.toString().padStart(2, '0');
+        try {
+          const response = await client.request(
+            'https://data.weather.gov.hk/weatherAPI/opendata/lunardate.php?date=' + date,
+            { method: http.RequestMethod.GET, expectDataType: http.HttpDataType.STRING, connectTimeout: 5000, readTimeout: 5000 }
+          );
+          if (response.responseCode === 200 && typeof response.result === 'string') {
+            const data = JSON.parse(response.result) as Record<string, string>;
+            const lunar = data['LunarDate'] ?? '';
+            if (lunar.length > 0) updates[date] = lunar.replace('閏', '闰').replace('臘', '腊');
+          }
+        } catch (_) {}
+      }
+    } finally {
+      client.destroy();
     }
+    if (Object.keys(updates).length > 0) {
+      this.lunarDates = { ...this.lunarDates, ...updates };
+      try {
+        const p = await preferences.getPreferences(this.context, { name: 'hko_lunar_cache' });
+        await p.put('dates', JSON.stringify(this.lunarDates));
+        await p.flush();
+      } catch (_) {}
+    }
+  }
+  private async changeMonth(offset: number): Promise<void> {
+    this.month = new Date(this.month.getFullYear(), this.month.getMonth() + offset, 1);
+    await this.fetchHkoMonth(this.month);
   }
   private async restore(): Promise<void> {
     this.config = await ScheduleStore.load(this.context);
@@ -190,9 +242,9 @@ struct Index {
               Text(this.monthLabel()).fontSize(17).fontWeight(FontWeight.Bold).fontColor('#182230')
               Blank()
               Button('‹').width(32).height(28).backgroundColor('#EDF2FA').fontColor('#344054')
-                .onClick(()=>this.month=new Date(this.month.getFullYear(),this.month.getMonth()-1,1))
+                .onClick(()=>this.changeMonth(-1))
               Button('›').width(32).height(28).margin({left:8}).backgroundColor('#EDF2FA').fontColor('#344054')
-                .onClick(()=>this.month=new Date(this.month.getFullYear(),this.month.getMonth()+1,1))
+                .onClick(()=>this.changeMonth(1))
             }.width('100%').padding({left:12,right:12,top:0,bottom:3})
             GridRow({columns:7}) {
               ForEach(this.weekdays,(w:string)=>{
@@ -231,7 +283,7 @@ struct Index {
                 } else if (event.type === TouchType.Up && event.changedTouches.length > 0) {
                   const delta = event.changedTouches[0].screenX - this.touchStartX;
                   if (Math.abs(delta) >= 60) {
-                    this.month = new Date(this.month.getFullYear(), this.month.getMonth() + (delta < 0 ? 1 : -1), 1);
+                    this.changeMonth(delta < 0 ? 1 : -1);
                   }
                 }
               })
