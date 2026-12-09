@@ -55,7 +55,7 @@ def parse_all_tables(downloaded):
             date_text, lunar_token = match.groups()
             date = dt.datetime.strptime(date_text, "%Y/%m/%d").date()
             token = lunar_token.strip()
-            month_match = re.fullmatch(r"(\\d+)(?:st|nd|rd|th)\\s+Lunar\\s+Month", token, re.I)
+            month_match = re.fullmatch(r"(\d+)(?:st|nd|rd|th)\s+Lunar\s+Month", token, re.I)
             if month_match:
                 month = int(month_match.group(1))
                 if not 1 <= month <= 12:
