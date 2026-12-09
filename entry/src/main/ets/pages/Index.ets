@@ -1,6 +1,7 @@
 import { promptAction } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { i18n } from '@kit.LocalizationKit';
+import { util } from '@kit.ArkTS';
 import { DayOverride, ScheduleConfig, ScheduleDate, Shift } from '../model/ScheduleModel';
 import { ScheduleStore } from '../service/ScheduleStore';
 
@@ -20,11 +21,21 @@ struct Index {
   @State private newColor: string = '#4F8EF7';
   @State private durationText: string = '365';
   @State private touchStartX: number = 0;
+  @State private lunarDates: Record<string, string> = {};
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
   private weekdays: string[] = ['日','一','二','三','四','五','六'];
   private colors: string[] = ['#4F8EF7','#8B72D9','#39A987','#F29D49','#E56B8A','#26A6A1','#64748B','#D6A62C'];
 
-  aboutToAppear(): void { this.restore(); }
+  aboutToAppear(): void { this.restore(); this.loadLunarData(); }
+  private async loadLunarData(): Promise<void> {
+    try {
+      const bytes = await this.context.resourceManager.getRawFileContent('lunar_dates.json');
+      const json = new util.TextDecoder().decode(bytes);
+      this.lunarDates = JSON.parse(json) as Record<string, string>;
+    } catch (_) {
+      this.lunarDates = {};
+    }
+  }
   private async restore(): Promise<void> {
     this.config = await ScheduleStore.load(this.context);
     this.durationText = this.config.cycleDaysLimit.toString();
@@ -52,18 +63,10 @@ struct Index {
   private selectedKey(): string { return ScheduleDate.key(this.selected); }
   private monthLabel(): string { return this.month.getFullYear()+'年'+(this.month.getMonth()+1)+'月'; }
   private lunar(date: Date): string {
-    try {
-      const stableDate = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12));
-      const fmt = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { timeZone: 'Asia/Shanghai', calendar: 'chinese', month: 'long', day: 'numeric' });
-      const value = fmt.format(stableDate).replace(/[0-9]{4}年?/g, '').replace(/\\s+/g, '');
-      return value.length > 0 ? value : '农历';
-    } catch (_) {
-      try {
-        const stableDate = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12));
-        const fallback = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric' });
-        return fallback.format(stableDate);
-      } catch (_) { return '农历'; }
-    }
+    const key = date.getFullYear().toString() + '-' +
+      (date.getMonth() + 1).toString().padStart(2, '0') + '-' +
+      date.getDate().toString().padStart(2, '0');
+    return this.lunarDates[key] ?? '';
   }
   private async replaceSelectedShift(id: string): Promise<void> {
     const key=this.selectedKey();
