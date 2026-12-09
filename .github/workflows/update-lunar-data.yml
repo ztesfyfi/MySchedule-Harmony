@@ -1,0 +1,24 @@
+name: Update bundled HKO lunar calendar
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'entry/src/main/resources/rawfile/lunar_dates.json'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Generate HKO lunar dates (1901-2100)
+        run: python3 scripts/build_hko_lunar_data.py
+      - name: Commit generated offline calendar
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: 'Update bundled HKO lunar date data'
+          file_pattern: 'entry/src/main/resources/rawfile/lunar_dates.json'
