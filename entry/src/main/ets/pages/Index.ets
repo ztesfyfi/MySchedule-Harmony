@@ -256,7 +256,7 @@ struct Index {
               Row({space:8}) {
                 ForEach(this.orderedShifts(),(s:Shift)=>{
                   Column({space:4}) {
-                    Text(s.name).fontSize(9).fontColor('#FFFFFF').padding({left:7,right:7,top:2,bottom:2}).backgroundColor(s.color).borderRadius(5)
+                    Text(s.name).width('100%').height(20).textAlign(TextAlign.Center).fontSize(8).fontColor('#FFFFFF').backgroundColor(s.color).borderRadius(5)
                     Text(this.count(s)+' 天').fontSize(17).fontWeight(FontWeight.Bold).fontColor(s.color)
                   }.layoutWeight(1).padding({left:5,right:5,top:5,bottom:5}).backgroundColor('#FFFFFF').borderRadius(10)
                 },(s:Shift)=>s.id)
