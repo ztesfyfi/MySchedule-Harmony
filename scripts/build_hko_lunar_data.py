@@ -29,7 +29,13 @@ def fetch_year(year):
     for attempt in range(4):
         try:
             with urllib.request.urlopen(request, timeout=30) as response:
-                return year, response.read().decode("utf-8-sig")
+                raw = response.read()
+                try:
+                    body = raw.decode("utf-8-sig")
+                except UnicodeDecodeError:
+                    # Older HKO calendar text files may use Big5/CP950.
+                    body = raw.decode("cp950")
+                return year, body
         except Exception as exc:
             last_error = exc
             time.sleep(1.5 * (attempt + 1))
