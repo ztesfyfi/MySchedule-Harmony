@@ -69,8 +69,9 @@ struct Index {
             );
             if (response.responseCode === 200 && typeof response.result === 'string') {
               const data = JSON.parse(response.result) as Record<string, string>;
-              const lunar = data['LunarDate'] ?? '';
-              if (lunar.length > 0) updates[date] = lunar.replace('閏', '闰').replace('臘', '腊');
+              const lunar = (data['LunarDate'] ?? '').replace('閏', '闰').replace('臘', '腊');
+              const label = lunar.endsWith('初一') ? lunar.slice(0, -2) : lunar.slice(-2);
+              if (label.length > 0) updates[date] = label;
             }
           } catch (_) {
           } finally {
