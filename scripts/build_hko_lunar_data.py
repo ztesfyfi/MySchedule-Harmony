@@ -35,48 +35,50 @@ def fetch_year(year):
             time.sleep(1.5 * (attempt + 1))
     raise RuntimeError(f"Unable to download HKO {year}: {last_error}")
 
-def parse_year(year, body):
+def parse_all_tables(downloaded):
     result = {}
     active_month = None
     active_leap = False
-    for line in body.splitlines():
-        match = ROW.match(line.strip())
-        if not match:
-            continue
-        date_text, lunar_token = match.groups()
-        date = dt.datetime.strptime(date_text, "%Y/%m/%d").date()
-        token = lunar_token.strip()
-        month_match = re.fullmatch(r"(\d+)(?:st|nd|rd|th)\s+Lunar\s+Month", token, re.I)
-        if month_match:
-            month = int(month_match.group(1))
-            if not 1 <= month <= 12:
-                raise ValueError(f"Invalid lunar month in {year}: {token}")
-            active_leap = month == active_month
-            active_month = month
-            label = ("闰" if active_leap else "") + MONTHS[month]
-        else:
-            if active_month is None:
-                raise ValueError(f"Missing lunar month before {date_text} in {year}")
-            try:
-                day = int(token)
-            except ValueError:
+    per_year_counts = {}
+    for year in range(START_YEAR, END_YEAR + 1):
+        count = 0
+        for line in downloaded[year].splitlines():
+            match = ROW.match(line.strip())
+            if not match:
                 continue
-            if not 1 <= day <= 30:
-                raise ValueError(f"Invalid lunar day {token} in {year}")
-            label = DAYS[day]
-        result[date.isoformat()] = label
-    expected = 366 if (dt.date(year, 12, 31) - dt.date(year, 1, 1)).days == 365 else 365
-    if len(result) != expected:
-        raise ValueError(f"HKO table {year}: expected {expected} dates, got {len(result)}")
+            date_text, lunar_token = match.groups()
+            date = dt.datetime.strptime(date_text, "%Y/%m/%d").date()
+            token = lunar_token.strip()
+            month_match = re.fullmatch(r"(\\d+)(?:st|nd|rd|th)\\s+Lunar\\s+Month", token, re.I)
+            if month_match:
+                month = int(month_match.group(1))
+                if not 1 <= month <= 12:
+                    raise ValueError(f"Invalid lunar month in {year}: {token}")
+                is_leap = month == active_month
+                active_month = month
+                active_leap = is_leap
+                label = ("闰" if is_leap else "") + MONTHS[month]
+            else:
+                try:
+                    day = int(token)
+                except ValueError:
+                    continue
+                if not 1 <= day <= 30:
+                    raise ValueError(f"Invalid lunar day {token} in {year}")
+                label = DAYS[day]
+            result[date.isoformat()] = label
+            count += 1
+        expected = 366 if (dt.date(year, 12, 31) - dt.date(year, 1, 1)).days == 365 else 365
+        if count != expected:
+            raise ValueError(f"HKO table {year}: expected {expected} dates, got {count}")
+        per_year_counts[year] = count
     return result
 
 def main():
     years = list(range(START_YEAR, END_YEAR + 1))
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         downloaded = dict(pool.map(fetch_year, years))
-    all_dates = {}
-    for year in years:
-        all_dates.update(parse_year(year, downloaded[year]))
+    all_dates = parse_all_tables(downloaded)
     checks = {
         "2027-02-05": "廿九",
         "2027-02-06": "正月",
