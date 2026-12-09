@@ -85,6 +85,20 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         downloaded = dict(pool.map(fetch_year, years))
     all_dates = parse_all_tables(downloaded)
+    first_date = dt.date(START_YEAR, 1, 1)
+    end_date = dt.date(END_YEAR + 1, 1, 1)
+    expected_dates = {
+        (first_date + dt.timedelta(days=offset)).isoformat()
+        for offset in range((end_date - first_date).days)
+    }
+    actual_dates = set(all_dates)
+    if actual_dates != expected_dates:
+        missing = sorted(expected_dates - actual_dates)
+        extra = sorted(actual_dates - expected_dates)
+        raise ValueError(
+            f"HKO coverage mismatch: expected {len(expected_dates)} consecutive dates, "
+            f"got {len(actual_dates)}; missing={missing[:5]}, extra={extra[:5]}"
+        )
     checks = {
         "2027-02-05": "廿九",
         "2027-02-06": "正月",
