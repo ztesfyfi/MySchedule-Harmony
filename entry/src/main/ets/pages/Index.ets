@@ -16,6 +16,7 @@ struct Index {
   @State private selected: Date = new Date();
   @State private config: ScheduleConfig = new ScheduleConfig();
   @State private activeTab: number = 0;
+  @State private compactCalendar: boolean = false;
   @State private showShiftEditor: boolean = false;
   @State private showDayShiftPicker: boolean = false;
   @State private showCycleSettings: boolean = true;
@@ -42,6 +43,7 @@ struct Index {
   aboutToAppear(): void { this.initialize(); }
   private async initialize(): Promise<void> {
     await this.restore();
+    await this.loadDisplaySettings();
     await this.refreshReminderQueue();
     await this.loadLunarData();
     await this.fetchHkoMonth(this.month);
@@ -109,6 +111,26 @@ struct Index {
   private async restore(): Promise<void> {
     this.config = await ScheduleStore.load(this.context);
     this.durationText = this.config.cycleDaysLimit.toString();
+  }
+  private async loadDisplaySettings(): Promise<void> {
+    try {
+      const p = await preferences.getPreferences(this.context, { name: 'display_settings' });
+      this.compactCalendar = await p.get('compact_calendar', false) === true;
+    } catch (_) {
+      this.compactCalendar = false;
+    }
+  }
+  private async toggleCompactCalendar(): Promise<void> {
+    const next = !this.compactCalendar;
+    try {
+      const p = await preferences.getPreferences(this.context, { name: 'display_settings' });
+      await p.put('compact_calendar', next);
+      await p.flush();
+      this.compactCalendar = next;
+      promptAction.showToast({ message: next ? '已启用简洁月历' : '已恢复标准月历' });
+    } catch (_) {
+      promptAction.showToast({ message: '显示设置保存失败，请重试' });
+    }
   }
   private async save(): Promise<void> {
     await ScheduleStore.save(this.context,this.config);
@@ -432,23 +454,23 @@ struct Index {
                   if(d!==null) {
                     Column({space:0}) {
                       Row({space:3}) {
-                        Text(d.getDate().toString()).width(27).height(28).textAlign(TextAlign.Center)
-                          .fontSize(15).fontWeight(this.selectedKey()===ScheduleDate.key(d)?FontWeight.Bold:FontWeight.Medium)
+                        Text(d.getDate().toString()).width(27).height(this.compactCalendar?24:28).textAlign(TextAlign.Center)
+                          .fontSize(this.compactCalendar?13:15).fontWeight(this.selectedKey()===ScheduleDate.key(d)?FontWeight.Bold:FontWeight.Medium)
                           .fontColor(this.selectedKey()===ScheduleDate.key(d)?'#FFFFFF':'#263445')
                           .borderRadius(15)
                           .backgroundColor(this.selectedKey()===ScheduleDate.key(d)?'#3478F6':Color.Transparent)
                         Column({space:0}) {
                           ForEach(this.lunar(d).split('').slice(0,3),(ch:string,index:number)=>{
-                            Text(ch).fontSize(7).fontColor('#98A2B3').height(8).textAlign(TextAlign.Center)
+                            Text(ch).fontSize(this.compactCalendar?6:7).fontColor('#98A2B3').height(this.compactCalendar?7:8).textAlign(TextAlign.Center)
                           },(ch:string,index:number)=>index.toString())
                         }.justifyContent(FlexAlign.Center)
-                      }.width('100%').height(24).justifyContent(FlexAlign.Center)
-                      Text(this.shift(d).name).width('100%').height(20).textAlign(TextAlign.Center)
-                        .fontSize(8).fontColor(this.shift(d).color).maxLines(2)
-                    }.width('100%').height(48).justifyContent(FlexAlign.Center)
+                      }.width('100%').height(this.compactCalendar?20:24).justifyContent(FlexAlign.Center)
+                      Text(this.shift(d).name).width('100%').height(this.compactCalendar?16:20).textAlign(TextAlign.Center)
+                        .fontSize(this.compactCalendar?7:8).fontColor(this.shift(d).color).maxLines(2)
+                    }.width('100%').height(this.compactCalendar?38:48).justifyContent(FlexAlign.Center)
                       .onClick(()=>this.selected=d as Date)
                       .gesture(LongPressGesture().onAction(()=>{this.selected=d as Date;this.showDayShiftPicker=true}))
-                  } else { Column().height(48) }
+                  } else { Column().height(this.compactCalendar?38:48) }
                 }
               },(_:Date|null,i:number)=>i.toString())
             }.padding({left:8,right:8})
@@ -779,10 +801,33 @@ struct Index {
           }.padding(16)
         }.layoutWeight(1)
       } else {
-        Column() {
-          Text('我的').fontSize(22).fontWeight(FontWeight.Bold)
-          Text('显示设置与数据备份将在后续同步').fontSize(13).fontColor('#98A2B3').margin({top:12})
-        }.layoutWeight(1).width('100%').justifyContent(FlexAlign.Center)
+        Scroll() {
+          Column({space:14}) {
+            Text('我的').fontSize(22).fontWeight(FontWeight.Bold).fontColor('#182230')
+            Column({space:10}) {
+              Text('显示设置').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#344054')
+              Row() {
+                Column({space:4}) {
+                  Text('简洁月历').fontSize(14).fontColor('#344054')
+                  Text('压缩月历日期格高度，让一屏显示更多内容').fontSize(11).fontColor('#98A2B3')
+                }.layoutWeight(1)
+                Button(this.compactCalendar?'已开启':'已关闭')
+                  .backgroundColor(this.compactCalendar?'#3478F6':'#EDF2FA')
+                  .fontColor(this.compactCalendar?'#FFFFFF':'#344054')
+                  .onClick(()=>this.toggleCompactCalendar())
+              }
+            }.width('100%').padding(16).backgroundColor('#FFFFFF').borderRadius(14)
+            Column({space:6}) {
+              Text('数据管理').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#344054')
+              Text('当前版本的备份与恢复功能尚未接入；请勿通过清除应用数据的方式迁移设备。').fontSize(12).fontColor('#98A2B3')
+            }.width('100%').padding(16).backgroundColor('#FFFFFF').borderRadius(14)
+            Column({space:6}) {
+              Text('版本与说明').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#344054')
+              Text('HarmonyOS 原生版 · 排班、单日调整、班次提醒与月度统计').fontSize(12).fontColor('#667085')
+              Text('后台提醒受华为开放能力和系统通知设置限制。').fontSize(11).fontColor('#98A2B3')
+            }.width('100%').padding(16).backgroundColor('#FFFFFF').borderRadius(14)
+          }.padding(16)
+        }.layoutWeight(1)
       }
       if(this.showDayShiftPicker) {
         Column({space:10}) {
