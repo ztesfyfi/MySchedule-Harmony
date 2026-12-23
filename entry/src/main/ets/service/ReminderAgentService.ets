@@ -106,7 +106,7 @@ export class ReminderAgentService {
           // Keep the ID so a later sync can retry cancellation instead of
           // silently orphaning a reminder that may still be active.
           result.success = false;
-          result.message = '旧提醒撤销失败（' + code.toString() +
+          result.message = '旧提醒撤销失败（' + (typeof code === 'number' ? code.toString() : '未知错误') +
             '），已保留系统 ID，稍后可重试同步。';
           return result;
         }
@@ -163,7 +163,7 @@ export class ReminderAgentService {
         } else if (code === 201) {
           result.message = '缺少代理提醒授权（201）。声明权限不等于获得华为开放能力，需先完成能力申请和签名配置。';
         } else {
-          result.message = '系统后台提醒发布失败：' + code.toString();
+          result.message = '系统后台提醒发布失败：' + (typeof code === 'number' ? code.toString() : '未知错误');
         }
         return result;
       }
