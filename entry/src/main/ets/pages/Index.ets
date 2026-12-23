@@ -174,11 +174,21 @@ struct Index {
   private async updateDuration(value: string): Promise<void> {
     this.durationText=value;
     const n=parseInt(value);
-    if(!Number.isNaN(n) && n>0 && n<=36500) {
+    if(!Number.isNaN(n) && n>=1 && n<=3650) {
       this.config.cycleDaysLimit=n;
       this.config=this.cloneConfig();
       await this.save();
+    } else if(value.length>0) {
+      promptAction.showToast({message:'排班持续天数必须为 1～3650 天'});
+      this.durationText=this.config.cycleDaysLimit.toString();
     }
+  }
+  private validShiftTime(value: string): boolean {
+    if(value.length===0) return true;
+    if(!/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/.test(value)) return false;
+    const parts=value.split(':');
+    return parts.length===2 && Number(parts[0])>=0 && Number(parts[0])<=23 &&
+      Number(parts[1])>=0 && Number(parts[1])<=59;
   }
   private beginEditShift(s: Shift): void {
     this.editingShiftId=s.id;
@@ -192,6 +202,13 @@ struct Index {
     const name=this.newShiftName.trim();
     if(name.length===0) {
       promptAction.showToast({message:'请填写班次名称'});
+      return;
+    }
+    const noTime=this.newStart.length===0 && this.newEnd.length===0;
+    if(!this.validShiftTime(this.newStart) || !this.validShiftTime(this.newEnd) ||
+      (!noTime && (this.newStart.length===0 || this.newEnd.length===0)) ||
+      (!noTime && this.newStart===this.newEnd)) {
+      promptAction.showToast({message:'班次时间格式无效；开始和结束时间不能相同'});
       return;
     }
     if(this.config.shifts.some((s:Shift)=>s.name===name && s.id!==this.editingShiftId)) {
