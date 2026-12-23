@@ -124,7 +124,7 @@ struct Index {
       this.compactCalendar = await p.get('compact_calendar', false) === true;
       this.dateFontSize = this.normalizeFontSize(await p.get('date_font_size', 25), 12, 28, 25);
       this.lunarFontSize = this.normalizeFontSize(await p.get('lunar_font_size', 10), 8, 18, 10);
-      this.shiftFontSize = this.normalizeFontSize(await p.get('shift_font_size', 10), 8, 22, 10);
+      this.shiftFontSize = this.normalizeFontSize(await p.get('shift_font_size', 10), 8, 18, 10);
     } catch (_) {
       this.compactCalendar = false;
       this.dateFontSize = 25;
@@ -136,7 +136,7 @@ struct Index {
     return Number.isFinite(value) ? Math.max(min, Math.min(max, Math.round(value))) : fallback;
   }
   private async saveFontSize(key: string, value: number): Promise<void> {
-    const ranges: Record<string, number[]> = { date_font_size: [12, 28], lunar_font_size: [8, 18], shift_font_size: [8, 22] };
+    const ranges: Record<string, number[]> = { date_font_size: [12, 28], lunar_font_size: [8, 18], shift_font_size: [8, 18] };
     const range = ranges[key];
     if (range === undefined) return;
     const normalized = this.normalizeFontSize(value, range[0], range[1], range[0]);
@@ -968,7 +968,7 @@ struct Index {
                 Text('班次字体').fontSize(13).fontColor('#344054').layoutWeight(1)
                 Text(this.shiftFontSize.toString()).fontSize(12).fontColor('#667085')
               }
-              Slider({ value: this.shiftFontSize, min: 8, max: 22, step: 1, style: SliderStyle.OutSet })
+              Slider({ value: this.shiftFontSize, min: 8, max: 18, step: 1, style: SliderStyle.OutSet })
                 .onChange((value: number, mode: SliderChangeMode) => { this.shiftFontSize = Math.round(value); if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) this.saveFontSize('shift_font_size', value); })
               Row() {
                 Column({space:4}) {
