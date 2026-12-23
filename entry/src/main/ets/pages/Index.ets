@@ -39,6 +39,7 @@ struct Index {
   private reminderSyncRunning: boolean = false;
   private reminderSyncPending: boolean = false;
   private reminderEnablePending: boolean = false;
+  private displaySaveQueue: Promise<void> = Promise.resolve();
   @State private touchStartX: number = 0;
   @State private lunarDates: Record<string, string> = {};
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
@@ -139,13 +140,14 @@ struct Index {
     const range = ranges[key];
     if (range === undefined) return;
     const normalized = this.normalizeFontSize(value, range[0], range[1], range[0]);
-    try {
+    this.displaySaveQueue = this.displaySaveQueue.then(async () => {
       const p = await preferences.getPreferences(this.context, { name: 'display_settings' });
       await p.put(key, normalized);
       await p.flush();
-    } catch (_) {
+    }).catch(() => {
       promptAction.showToast({ message: '显示设置保存失败，请重试' });
-    }
+    });
+    await this.displaySaveQueue;
   }
   private async createBackup(): Promise<void> {
     const dataShifts = this.config.shifts.map((shift: Shift) => {
