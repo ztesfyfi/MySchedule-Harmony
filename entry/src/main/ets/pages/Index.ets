@@ -411,6 +411,14 @@ struct Index {
     }
     return count;
   }
+  private statsAssignedDays(): number {
+    const total=new Date(this.statsMonth.getFullYear(),this.statsMonth.getMonth()+1,0).getDate();
+    let count=0;
+    for(let day=1;day<=total;day++) {
+      if(ScheduleDate.shiftFor(new Date(this.statsMonth.getFullYear(),this.statsMonth.getMonth(),day),this.config).id!=='none') count++;
+    }
+    return count;
+  }
   private statsMinutes(): number {
     const total=new Date(this.statsMonth.getFullYear(),this.statsMonth.getMonth()+1,0).getDate();
     let minutes=0;
@@ -479,6 +487,11 @@ struct Index {
     await this.save();
   }
   private openReminderEditor(id: string,isStart: boolean,index: number): void {
+    const shift=this.config.shifts.find((item: Shift)=>item.id===id);
+    if (shift === undefined || shift.startTime.length===0 || shift.endTime.length===0) {
+      promptAction.showToast({message:'无时间班次不能设置上下班提醒'});
+      return;
+    }
     const config=this.reminderConfig(id);
     const values=isStart ? config.startMinutesBefore : config.endMinutesBefore;
     this.reminderShiftId=id;
@@ -839,9 +852,9 @@ struct Index {
                   Row() {
                     Text(minutes===0?'上班时提醒':'上班前 '+minutes+' 分钟').fontSize(12).fontColor('#475467')
                     Blank()
-                    Button('修改').height(26).fontSize(10).backgroundColor('#EDF2FA').fontColor('#344054')
+                    Button('修改').height(26).fontSize(10).enabled(hasTime).backgroundColor('#EDF2FA').fontColor('#344054')
                       .onClick(()=>this.openReminderEditor(s.id,true,index))
-                    Button('删除').height(26).fontSize(10).margin({left:5}).backgroundColor('#FFF0F0').fontColor('#D94848')
+                    Button('删除').height(26).fontSize(10).enabled(hasTime).margin({left:5}).backgroundColor('#FFF0F0').fontColor('#D94848')
                       .onClick(()=>this.removeReminderTime(s.id,true,index))
                   }
                 },(minutes:number,index:number)=>'start_'+index.toString())
@@ -867,9 +880,9 @@ struct Index {
                   Row() {
                     Text(minutes===0?'下班时提醒':'下班前 '+minutes+' 分钟').fontSize(12).fontColor('#475467')
                     Blank()
-                    Button('修改').height(26).fontSize(10).backgroundColor('#EDF2FA').fontColor('#344054')
+                    Button('修改').height(26).fontSize(10).enabled(hasTime).backgroundColor('#EDF2FA').fontColor('#344054')
                       .onClick(()=>this.openReminderEditor(s.id,false,index))
-                    Button('删除').height(26).fontSize(10).margin({left:5}).backgroundColor('#FFF0F0').fontColor('#D94848')
+                    Button('删除').height(26).fontSize(10).enabled(hasTime).margin({left:5}).backgroundColor('#FFF0F0').fontColor('#D94848')
                       .onClick(()=>this.removeReminderTime(s.id,false,index))
                   }
                 },(minutes:number,index:number)=>'end_'+index.toString())
@@ -926,7 +939,7 @@ struct Index {
               Text('班次分布').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
               ForEach(this.statsOrderedShifts(),(s:Shift)=>{
                 const count=this.statsCount(s.id);
-                const days=new Date(this.statsMonth.getFullYear(),this.statsMonth.getMonth()+1,0).getDate();
+                const days=this.statsAssignedDays();
                 Row({space:8}) {
                   Column().width(5).height(32).backgroundColor(s.color).borderRadius(3)
                   Column({space:3}) {
