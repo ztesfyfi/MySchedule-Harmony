@@ -136,7 +136,7 @@ export class ReminderAgentService {
 
     result.success = true;
     result.message = planned.length === 0
-      ? '已同步：当前没有尚未触发的提醒。'
+      ? '通知授权已请求；当前没有待发布的未来提醒，因此尚未验证华为代理提醒开放能力。'
       : '已同步最近 ' + planned.length.toString() + ' 条系统提醒；应用再次打开或排班变更时会补充队列。';
     return result;
   }
