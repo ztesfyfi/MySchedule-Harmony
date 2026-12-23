@@ -24,25 +24,41 @@ export class ScheduleConfig {
   overrides: DayOverride[] = [];
 }
 export class ScheduleDate {
+  static readonly MAX_CYCLE_DAYS: number = 3650;
+
   static key(d: Date): string {
     return d.getFullYear()+'-'+(d.getMonth()+1).toString().padStart(2,'0')+'-'+d.getDate().toString().padStart(2,'0');
   }
+  static isValidKey(value: string): boolean {
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    const d = new Date(value+'T00:00:00');
+    return !Number.isNaN(d.getTime()) && ScheduleDate.key(d) === value;
+  }
   static distance(a: Date,b: Date): number {
-    return Math.round((new Date(b.getFullYear(),b.getMonth(),b.getDate()).getTime()-
-      new Date(a.getFullYear(),a.getMonth(),a.getDate()).getTime())/86400000);
+    return Math.round((Date.UTC(b.getFullYear(),b.getMonth(),b.getDate())-
+      Date.UTC(a.getFullYear(),a.getMonth(),a.getDate()))/86400000);
+  }
+  static isWithinCycle(date: Date,c: ScheduleConfig): boolean {
+    if (!ScheduleDate.isValidKey(c.anchorDate) ||
+      !Number.isFinite(c.cycleDaysLimit) || c.cycleDaysLimit < 1) return false;
+    const limit = Math.min(ScheduleDate.MAX_CYCLE_DAYS, Math.floor(c.cycleDaysLimit));
+    const offset = ScheduleDate.distance(new Date(c.anchorDate+'T00:00:00'),date);
+    return offset >= 0 && offset < limit;
+  }
+  static unassigned(): Shift {
+    return new Shift('none','未排班','','','#B8C0CC');
   }
   static shiftFor(date: Date,c: ScheduleConfig): Shift {
-    const key=ScheduleDate.key(date);
-    const override=c.overrides.find((x: DayOverride)=>x.dateKey===key);
+    if (!ScheduleDate.isWithinCycle(date,c)) return ScheduleDate.unassigned();
     const dayOffset=ScheduleDate.distance(new Date(c.anchorDate+'T00:00:00'),date);
-    if (!override && (dayOffset<0 || dayOffset>=c.cycleDaysLimit)) {
-      return new Shift('none','未排班','','','#B8C0CC');
-    }
     const n=c.cycleShiftIds.length;
-    if (n===0) return new Shift('none','未排班','','','#B8C0CC');
-    const idx=((dayOffset%n)+n)%n;
+    if (n===0) return ScheduleDate.unassigned();
+
+    const override=c.overrides.find((x: DayOverride)=>
+      x.dateKey===ScheduleDate.key(date) && c.shifts.some((s: Shift)=>s.id===x.shiftId));
+    const idx=dayOffset%n;
     const id=override ? override.shiftId : c.cycleShiftIds[idx];
     const found=c.shifts.find((s: Shift)=>s.id===id);
-    return found ? found : new Shift('none','未排班','','','#B8C0CC');
+    return found ? found : ScheduleDate.unassigned();
   }
 }
