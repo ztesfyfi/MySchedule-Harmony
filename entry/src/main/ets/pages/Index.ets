@@ -161,11 +161,15 @@ struct Index {
       if (config.shifts.length === 0 || config.cycleShiftIds.length === 0 ||
         config.cycleShiftIds.length > ScheduleDate.MAX_CYCLE_DAYS) return null;
       const ids = new Set<string>();
+      const timePattern = /^(?:[01]\\d|2[0-3]):[0-5]\\d$/;
       for (const shift of config.shifts) {
         if (shift === null || typeof shift !== 'object' || typeof shift.id !== 'string' ||
           shift.id.length === 0 || ids.has(shift.id) || typeof shift.name !== 'string' ||
-          typeof shift.startTime !== 'string' || typeof shift.endTime !== 'string' ||
-          typeof shift.color !== 'string') return null;
+          shift.name.trim().length === 0 || typeof shift.startTime !== 'string' ||
+          typeof shift.endTime !== 'string' || typeof shift.color !== 'string') return null;
+        const noTime = shift.startTime.length === 0 && shift.endTime.length === 0;
+        if (!noTime && (!timePattern.test(shift.startTime) || !timePattern.test(shift.endTime) ||
+          shift.startTime === shift.endTime)) return null;
         ids.add(shift.id);
       }
       if (!config.cycleShiftIds.every((id: string) => typeof id === 'string' && ids.has(id))) return null;
@@ -173,6 +177,9 @@ struct Index {
         if (override === null || typeof override !== 'object' ||
           typeof override.dateKey !== 'string' || !ScheduleDate.isValidKey(override.dateKey) ||
           typeof override.shiftId !== 'string' || !ids.has(override.shiftId)) return null;
+        const offset = ScheduleDate.distance(new Date(config.anchorDate + 'T00:00:00'),
+          new Date(override.dateKey + 'T00:00:00'));
+        if (offset < 0 || offset >= config.cycleDaysLimit) return null;
       }
       return config;
     } catch (_) {
