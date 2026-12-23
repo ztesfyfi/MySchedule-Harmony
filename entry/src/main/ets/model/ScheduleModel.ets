@@ -12,6 +12,14 @@ export class DayOverride {
   dateKey: string; shiftId: string;
   constructor(dateKey: string, shiftId: string) { this.dateKey=dateKey; this.shiftId=shiftId; }
 }
+export class ShiftReminderConfig {
+  startEnabled: boolean = false;
+  endEnabled: boolean = false;
+  startMinutesBefore: number[] = [];
+  endMinutesBefore: number[] = [];
+  soundEnabled: boolean = true;
+  vibrationEnabled: boolean = true;
+}
 export class ScheduleConfig {
   anchorDate: string = ScheduleDate.key(new Date());
   cycleShiftIds: string[] = ['day','night','off'];
@@ -22,6 +30,7 @@ export class ScheduleConfig {
     new Shift('off','休息','','','#39A987')
   ];
   overrides: DayOverride[] = [];
+  reminders: Record<string, ShiftReminderConfig> = {};
 }
 export class ScheduleDate {
   static readonly MAX_CYCLE_DAYS: number = 3650;
