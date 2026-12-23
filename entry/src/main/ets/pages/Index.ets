@@ -672,13 +672,16 @@ struct Index {
               .margin({left:12,right:12,top:1,bottom:5})
             Column({space:6}) {
               Text('本月统计').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
-              Row({space:8}) {
+              Flex({wrap:FlexWrap.Wrap}) {
                 ForEach(this.orderedShifts(),(s:Shift)=>{
                   Column({space:4}) {
                     Text(s.name).width('100%').height(20).textAlign(TextAlign.Center).fontSize(8).fontColor(this.shiftContentColor(s.color)).backgroundColor(s.color).borderRadius(5)
                     Text(this.count(s)+' 天').fontSize(17).fontWeight(FontWeight.Bold).fontColor(s.color)
-                  }.layoutWeight(1).padding({left:5,right:5,top:5,bottom:5}).backgroundColor('#FFFFFF').borderRadius(10)
+                  }.width(104).padding({left:5,right:5,top:5,bottom:5}).backgroundColor('#FFFFFF').borderRadius(10)
                 },(s:Shift)=>s.id)
+              }
+              if(this.orderedShifts().length===0) {
+                Text('本月暂无已排班日期').fontSize(11).fontColor('#98A2B3').width('100%').textAlign(TextAlign.Center)
               }
             }.padding({left:16,right:16,bottom:10})
             if(this.showCycleSettings) {
