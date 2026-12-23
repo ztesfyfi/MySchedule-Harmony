@@ -31,6 +31,7 @@ struct Index {
   @State private reminderStatus: string = '尚未启用系统后台提醒。';
   private reminderSyncRunning: boolean = false;
   private reminderSyncPending: boolean = false;
+  private reminderEnablePending: boolean = false;
   @State private touchStartX: number = 0;
   @State private lunarDates: Record<string, string> = {};
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
@@ -121,22 +122,22 @@ struct Index {
     do {
       this.reminderSyncPending = false;
       try {
-        const result = await ReminderAgentService.syncIfEnabled(this.context,this.config);
+        const result = this.reminderEnablePending
+          ? await ReminderAgentService.requestEnableAndSync(this.context,this.config)
+          : await ReminderAgentService.syncIfEnabled(this.context,this.config);
+        this.reminderEnablePending = false;
         if (result.message !== '尚未启用系统后台提醒。') this.reminderStatus = result.message;
       } catch (_) {
+        this.reminderEnablePending = false;
         this.reminderStatus = '系统提醒同步失败，请稍后重试。';
       }
     } while (this.reminderSyncPending);
     this.reminderSyncRunning = false;
   }
   private async enableBackgroundReminders(): Promise<void> {
+    this.reminderEnablePending = true;
     this.reminderStatus = '正在请求通知授权并同步系统提醒…';
-    try {
-      const result = await ReminderAgentService.requestEnableAndSync(this.context,this.config);
-      this.reminderStatus = result.message;
-    } catch (_) {
-      this.reminderStatus = '启用失败，请检查系统通知设置和华为代理提醒开放能力。';
-    }
+    await this.refreshReminderQueue();
   }
   private cloneConfig(): ScheduleConfig {
     const c=new ScheduleConfig();
