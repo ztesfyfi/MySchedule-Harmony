@@ -329,6 +329,17 @@ struct Index {
     });
     return c;
   }
+  private shiftContentColor(hex: string): string {
+    const normalized = hex.startsWith('#') ? hex.slice(1) : hex;
+    if (!/^[0-9A-Fa-f]{6}$/.test(normalized)) return '#FFFFFF';
+    const channel = (offset: number): number => {
+      const value = Number.parseInt(normalized.slice(offset, offset + 2), 16) / 255;
+      return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+    };
+    const luminance = 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
+    return luminance >= 0.52 ? '#171717' : '#FFFFFF';
+  }
+
   private dates(): (Date|null)[] {
     const first=new Date(this.month.getFullYear(),this.month.getMonth(),1);
     const total=new Date(this.month.getFullYear(),this.month.getMonth()+1,0).getDate();
@@ -664,7 +675,7 @@ struct Index {
               Row({space:8}) {
                 ForEach(this.orderedShifts(),(s:Shift)=>{
                   Column({space:4}) {
-                    Text(s.name).width('100%').height(20).textAlign(TextAlign.Center).fontSize(8).fontColor('#FFFFFF').backgroundColor(s.color).borderRadius(5)
+                    Text(s.name).width('100%').height(20).textAlign(TextAlign.Center).fontSize(8).fontColor(this.shiftContentColor(s.color)).backgroundColor(s.color).borderRadius(5)
                     Text(this.count(s)+' 天').fontSize(17).fontWeight(FontWeight.Bold).fontColor(s.color)
                   }.layoutWeight(1).padding({left:5,right:5,top:5,bottom:5}).backgroundColor('#FFFFFF').borderRadius(10)
                 },(s:Shift)=>s.id)
@@ -929,6 +940,11 @@ struct Index {
                   }.layoutWeight(1)
                 }
               },(s:Shift)=>s.id)
+              if(this.statsOrderedShifts().length===0) {
+                Text(this.statsCount('none')>0 ? '本月没有已排班日期' : '本月暂无班次分布数据')
+                  .fontSize(12).fontColor('#98A2B3').width('100%').textAlign(TextAlign.Center)
+                  .padding({top:12,bottom:12})
+              }
               if(this.statsCount('none')>0) {
                 Row() {
                   Text('未排班').fontSize(12).fontColor('#667085')
