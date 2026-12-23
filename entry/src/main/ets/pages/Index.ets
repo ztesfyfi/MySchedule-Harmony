@@ -161,7 +161,7 @@ struct Index {
       if (config.shifts.length === 0 || config.cycleShiftIds.length === 0 ||
         config.cycleShiftIds.length > ScheduleDate.MAX_CYCLE_DAYS) return null;
       const ids = new Set<string>();
-      const timePattern = /^(?:[01]\\d|2[0-3]):[0-5]\\d$/;
+      const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
       for (const shift of config.shifts) {
         if (shift === null || typeof shift !== 'object' || typeof shift.id !== 'string' ||
           shift.id.length === 0 || ids.has(shift.id) || typeof shift.name !== 'string' ||
