@@ -4,7 +4,7 @@ import { i18n } from '@kit.LocalizationKit';
 import { util } from '@kit.ArkTS';
 import { http } from '@kit.NetworkKit';
 import { preferences } from '@kit.ArkData';
-import { DayOverride, ScheduleConfig, ScheduleDate, Shift } from '../model/ScheduleModel';
+import { DayOverride, ScheduleConfig, ScheduleDate, Shift, ShiftReminderConfig } from '../model/ScheduleModel';
 import { ScheduleStore } from '../service/ScheduleStore';
 
 @Entry
@@ -106,6 +106,18 @@ struct Index {
     c.cycleDaysLimit=this.config.cycleDaysLimit;
     c.shifts=this.config.shifts.map((s: Shift)=>new Shift(s.id,s.name,s.startTime,s.endTime,s.color));
     c.overrides=this.config.overrides.map((o: DayOverride)=>new DayOverride(o.dateKey,o.shiftId));
+    c.reminders={};
+    Object.keys(this.config.reminders).forEach((id: string)=>{
+      const item=this.config.reminders[id];
+      const copy=new ShiftReminderConfig();
+      copy.startEnabled=item.startEnabled;
+      copy.endEnabled=item.endEnabled;
+      copy.startMinutesBefore=[...item.startMinutesBefore];
+      copy.endMinutesBefore=[...item.endMinutesBefore];
+      copy.soundEnabled=item.soundEnabled;
+      copy.vibrationEnabled=item.vibrationEnabled;
+      c.reminders[id]=copy;
+    });
     return c;
   }
   private dates(): (Date|null)[] {
@@ -243,6 +255,7 @@ struct Index {
     this.config.shifts=this.config.shifts.filter((s:Shift)=>s.id!==id);
     this.config.cycleShiftIds=this.config.cycleShiftIds.filter((x:string)=>x!==id);
     this.config.overrides=this.config.overrides.filter((o:DayOverride)=>o.shiftId!==id);
+    delete this.config.reminders[id];
     this.config=this.cloneConfig();
     await this.save();
     promptAction.showToast({message:'班次及其循环引用、单日覆盖已删除'});
