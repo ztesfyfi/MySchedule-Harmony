@@ -142,7 +142,7 @@ struct Index {
         reminders: this.config.reminders
       }
     }, null, 2);
-    this.backupMessage = '已生成 Android/HarmonyOS 通用排班备份。请复制并保存完整 JSON；提醒系统 ID 和设备授权不会写入备份。';
+    this.backupMessage = '已生成 Android/HarmonyOS 通用排班备份。Android 当前仅恢复排班数据；每班次提醒配置仅在 HarmonyOS 之间恢复。';
   }
   private async restoreBackup(): Promise<void> {
     const decoded = this.decodeBackup(this.backupText);
