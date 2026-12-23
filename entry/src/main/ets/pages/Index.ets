@@ -30,6 +30,8 @@ struct Index {
   @State private reminderIsStart: boolean = true;
   @State private reminderEditIndex: number = -1;
   @State private reminderMinutesText: string = '';
+  @State private backupText: string = '';
+  @State private backupMessage: string = '';
   @State private reminderStatus: string = '尚未启用系统后台提醒。';
   private reminderSyncRunning: boolean = false;
   private reminderSyncPending: boolean = false;
@@ -118,6 +120,63 @@ struct Index {
       this.compactCalendar = await p.get('compact_calendar', false) === true;
     } catch (_) {
       this.compactCalendar = false;
+    }
+  }
+  private async createBackup(): Promise<void> {
+    this.backupText = JSON.stringify({
+      format: 'myschedule-harmony-backup',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      config: this.config
+    }, null, 2);
+    this.backupMessage = '备份已生成。请复制并保存下面的完整文本；提醒系统 ID 和设备授权不会写入备份。';
+  }
+  private async restoreBackup(): Promise<void> {
+    const decoded = this.decodeBackup(this.backupText);
+    if (decoded === null) {
+      this.backupMessage = '备份格式无效或版本不受支持，原排班数据未更改。';
+      return;
+    }
+    try {
+      await ScheduleStore.save(this.context, decoded);
+      this.config = await ScheduleStore.load(this.context);
+      await ScheduleStore.save(this.context, this.config);
+      await this.refreshReminderQueue();
+      this.backupMessage = '恢复成功，已按当前版本规则校验并保存排班数据。';
+      promptAction.showToast({ message: '备份恢复成功' });
+    } catch (_) {
+      this.backupMessage = '恢复失败，原数据可能未能完整写入，请检查存储空间后重试。';
+    }
+  }
+  private decodeBackup(raw: string): ScheduleConfig | null {
+    try {
+      const envelope = JSON.parse(raw) as Record<string, Object>;
+      if (envelope['format'] !== 'myschedule-harmony-backup' || envelope['version'] !== 1) return null;
+      const config = envelope['config'] as ScheduleConfig;
+      if (config === null || typeof config !== 'object' ||
+        typeof config.anchorDate !== 'string' || !ScheduleDate.isValidKey(config.anchorDate) ||
+        !Array.isArray(config.cycleShiftIds) || !Array.isArray(config.shifts) ||
+        !Array.isArray(config.overrides) || !Number.isInteger(config.cycleDaysLimit) ||
+        config.cycleDaysLimit < 1 || config.cycleDaysLimit > ScheduleDate.MAX_CYCLE_DAYS) return null;
+      if (config.shifts.length === 0 || config.cycleShiftIds.length === 0 ||
+        config.cycleShiftIds.length > ScheduleDate.MAX_CYCLE_DAYS) return null;
+      const ids = new Set<string>();
+      for (const shift of config.shifts) {
+        if (shift === null || typeof shift !== 'object' || typeof shift.id !== 'string' ||
+          shift.id.length === 0 || ids.has(shift.id) || typeof shift.name !== 'string' ||
+          typeof shift.startTime !== 'string' || typeof shift.endTime !== 'string' ||
+          typeof shift.color !== 'string') return null;
+        ids.add(shift.id);
+      }
+      if (!config.cycleShiftIds.every((id: string) => typeof id === 'string' && ids.has(id))) return null;
+      for (const override of config.overrides) {
+        if (override === null || typeof override !== 'object' ||
+          typeof override.dateKey !== 'string' || !ScheduleDate.isValidKey(override.dateKey) ||
+          typeof override.shiftId !== 'string' || !ids.has(override.shiftId)) return null;
+      }
+      return config;
+    } catch (_) {
+      return null;
     }
   }
   private async toggleCompactCalendar(): Promise<void> {
@@ -817,9 +876,20 @@ struct Index {
                   .onClick(()=>this.toggleCompactCalendar())
               }
             }.width('100%').padding(16).backgroundColor('#FFFFFF').borderRadius(14)
-            Column({space:6}) {
+            Column({space:10}) {
               Text('数据管理').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#344054')
-              Text('当前版本的备份与恢复功能尚未接入；请勿通过清除应用数据的方式迁移设备。').fontSize(12).fontColor('#98A2B3')
+              Text('支持将排班配置导出为 JSON 文本，复制到安全位置保存；在新设备粘贴后即可恢复。').fontSize(11).fontColor('#667085')
+              Row({space:8}) {
+                Button('生成备份').layoutWeight(1).backgroundColor('#3478F6').fontColor('#FFFFFF')
+                  .onClick(()=>this.createBackup())
+                Button('恢复备份').layoutWeight(1).backgroundColor('#EDF2FA').fontColor('#344054')
+                  .onClick(()=>this.restoreBackup())
+              }
+              TextArea({text:this.backupText,placeholder:'点击“生成备份”导出，或在此粘贴之前保存的备份 JSON。'})
+                .width('100%').height(170).onChange((value:string)=>this.backupText=value)
+              if(this.backupMessage.length>0) Text(this.backupMessage).fontSize(11).fontColor('#667085')
+              Text('备份包含循环、班次、单日调整和班次提醒配置；不包含系统提醒 ID、通知授权、农历缓存及设备显示偏好。恢复前会校验格式和版本，成功后自动重新同步后台提醒。')
+                .fontSize(10).fontColor('#98A2B3')
             }.width('100%').padding(16).backgroundColor('#FFFFFF').borderRadius(14)
             Column({space:6}) {
               Text('版本与说明').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#344054')
