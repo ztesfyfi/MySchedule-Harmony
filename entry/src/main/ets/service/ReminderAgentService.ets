@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { preferences } from '@kit.ArkData';
 import { reminderAgentManager } from '@kit.BackgroundTasksKit';
 import { notificationManager } from '@kit.NotificationKit';
@@ -94,6 +95,12 @@ export class ReminderAgentService {
         result.retained++;
         continue;
       }
+      const nextRaw = await state.get('next_notification_id', 1);
+      let notificationId = typeof nextRaw === 'number' && Number.isInteger(nextRaw) &&
+        nextRaw > 0 && nextRaw <= 2147483647 ? nextRaw : 1;
+      const nextNotificationId = notificationId >= 2147483647 ? 1 : notificationId + 1;
+      await state.put('next_notification_id', nextNotificationId);
+      await state.flush();
       const request: reminderAgentManager.ReminderRequestCalendar = {
         reminderType: reminderAgentManager.ReminderType.REMINDER_TYPE_CALENDAR,
         dateTime: {
@@ -106,6 +113,11 @@ export class ReminderAgentService {
         },
         title: item.title,
         content: item.content,
+        notificationId: notificationId,
+        actionButton: [{
+          title: '关闭',
+          type: reminderAgentManager.ActionButtonType.ACTION_BUTTON_TYPE_CLOSE
+        }],
         ringDuration: 1,
         wantAgent: {
           pkgName: 'com.ztesfyfi.myschedule',
@@ -141,8 +153,3 @@ export class ReminderAgentService {
     return result;
   }
 }
-
-type BusinessError = {
-  code: number;
-  message: string;
-};
