@@ -34,7 +34,7 @@ export class ReminderAgentService {
       return result;
     }
     const sync = await ReminderAgentService.sync(context, config);
-    if (sync.success) {
+    if (sync.success || sync.published > 0 || sync.retained > 0) {
       const state = await preferences.getPreferences(context, { name: STATE_STORE });
       await state.put(ENABLED_KEY, true);
       await state.flush();
