@@ -123,13 +123,26 @@ struct Index {
     }
   }
   private async createBackup(): Promise<void> {
+    const dataShifts = this.config.shifts.map((shift: Shift) => {
+      const colorValue = Number.parseInt(shift.color.replace('#', ''), 16);
+      const argb = shift.color.length === 9 ? colorValue : (0xFF000000 + colorValue);
+      return { id: shift.id, name: shift.name, start: shift.startTime, end: shift.endTime, color: argb };
+    });
+    const overrides: Record<string, string> = {};
+    this.config.overrides.forEach((item: DayOverride) => overrides[item.dateKey] = item.shiftId);
     this.backupText = JSON.stringify({
-      format: 'myschedule-harmony-backup',
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      config: this.config
+      format: 'myschedule',
+      version: 2,
+      data: {
+        shifts: dataShifts,
+        cycle: this.config.cycleShiftIds,
+        anchor: this.config.anchorDate,
+        durationDays: this.config.cycleDaysLimit,
+        overrides,
+        reminders: this.config.reminders
+      }
     }, null, 2);
-    this.backupMessage = '备份已生成。请复制并保存下面的完整文本；提醒系统 ID 和设备授权不会写入备份。';
+    this.backupMessage = '已生成 Android/HarmonyOS 通用排班备份。请复制并保存完整 JSON；提醒系统 ID 和设备授权不会写入备份。';
   }
   private async restoreBackup(): Promise<void> {
     const decoded = this.decodeBackup(this.backupText);
@@ -158,8 +171,41 @@ struct Index {
   private decodeBackup(raw: string): ScheduleConfig | null {
     try {
       const envelope = JSON.parse(raw) as Record<string, Object>;
-      if (envelope['format'] !== 'myschedule-harmony-backup' || envelope['version'] !== 1) return null;
-      const config = envelope['config'] as ScheduleConfig;
+      let config: ScheduleConfig;
+      if (envelope['format'] === 'myschedule' && (envelope['version'] === 1 || envelope['version'] === 2)) {
+        const data = envelope['data'] as Record<string, Object>;
+        if (data === null || typeof data !== 'object' || !Array.isArray(data['shifts']) ||
+          !Array.isArray(data['cycle']) || typeof data['anchor'] !== 'string' ||
+          !Number.isInteger(data['durationDays'])) return null;
+        const rawShifts = data['shifts'] as Array<Record<string, Object>>;
+        const shifts: Shift[] = [];
+        for (const item of rawShifts) {
+          if (item === null || typeof item !== 'object' || typeof item['id'] !== 'string' ||
+            typeof item['name'] !== 'string' || typeof item['start'] !== 'string' ||
+            typeof item['end'] !== 'string' || typeof item['color'] !== 'number') return null;
+          const color = (item['color'] as number).toString(16).padStart(8, '0').slice(-6);
+          shifts.push(new Shift(item['id'] as string, item['name'] as string,
+            item['start'] as string, item['end'] as string, '#' + color));
+        }
+        const rawOverrides = data['overrides'] as Record<string, string>;
+        const overrides: DayOverride[] = [];
+        if (rawOverrides !== null && typeof rawOverrides === 'object') {
+          Object.keys(rawOverrides).forEach((dateKey: string) =>
+            overrides.push(new DayOverride(dateKey, rawOverrides[dateKey])));
+        }
+        const reminders = data['reminders'] as Record<string, ShiftReminderConfig> | undefined;
+        config = new ScheduleConfig();
+        config.anchorDate = data['anchor'] as string;
+        config.cycleDaysLimit = data['durationDays'] as number;
+        config.shifts = shifts;
+        config.cycleShiftIds = data['cycle'] as string[];
+        config.overrides = overrides;
+        config.reminders = reminders ?? {};
+      } else if (envelope['format'] === 'myschedule-harmony-backup' && envelope['version'] === 1) {
+        config = envelope['config'] as ScheduleConfig;
+      } else {
+        return null;
+      }
       if (config === null || typeof config !== 'object' ||
         typeof config.anchorDate !== 'string' || !ScheduleDate.isValidKey(config.anchorDate) ||
         !Array.isArray(config.cycleShiftIds) || !Array.isArray(config.shifts) ||
@@ -168,7 +214,7 @@ struct Index {
       if (config.shifts.length === 0 || config.cycleShiftIds.length === 0 ||
         config.cycleShiftIds.length > ScheduleDate.MAX_CYCLE_DAYS) return null;
       const ids = new Set<string>();
-      const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+      const timePattern = /^(?:[01]\\d|2[0-3]):[0-5]\\d$/;
       for (const shift of config.shifts) {
         if (shift === null || typeof shift !== 'object' || typeof shift.id !== 'string' ||
           shift.id.length === 0 || ids.has(shift.id) || typeof shift.name !== 'string' ||
