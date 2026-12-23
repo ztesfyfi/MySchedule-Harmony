@@ -12,6 +12,7 @@ import { ReminderAgentService } from '../service/ReminderAgentService';
 @Component
 struct Index {
   @State private month: Date = new Date();
+  @State private statsMonth: Date = new Date();
   @State private selected: Date = new Date();
   @State private config: ScheduleConfig = new ScheduleConfig();
   @State private activeTab: number = 0;
@@ -208,6 +209,53 @@ struct Index {
       if(this.shift(new Date(this.month.getFullYear(),this.month.getMonth(),d)).id===shift.id) n++;
     }
     return n;
+  }
+  private statsMonthLabel(): string {
+    return this.statsMonth.getFullYear()+'年'+(this.statsMonth.getMonth()+1)+'月统计';
+  }
+  private changeStatsMonth(offset: number): void {
+    this.statsMonth=new Date(this.statsMonth.getFullYear(),this.statsMonth.getMonth()+offset,1);
+  }
+  private statsCount(id: string): number {
+    const total=new Date(this.statsMonth.getFullYear(),this.statsMonth.getMonth()+1,0).getDate();
+    let count=0;
+    for(let day=1;day<=total;day++) {
+      if(ScheduleDate.shiftFor(new Date(this.statsMonth.getFullYear(),this.statsMonth.getMonth(),day),this.config).id===id) count++;
+    }
+    return count;
+  }
+  private statsMinutes(): number {
+    const total=new Date(this.statsMonth.getFullYear(),this.statsMonth.getMonth()+1,0).getDate();
+    let minutes=0;
+    for(let day=1;day<=total;day++) {
+      const shift=ScheduleDate.shiftFor(new Date(this.statsMonth.getFullYear(),this.statsMonth.getMonth(),day),this.config);
+      if(shift.id==='none') continue;
+      const start=shift.startTime.split(':');
+      const end=shift.endTime.split(':');
+      if(start.length!==2 || end.length!==2) continue;
+      const startMinute=Number(start[0])*60+Number(start[1]);
+      const endMinute=Number(end[0])*60+Number(end[1]);
+      if(!Number.isInteger(startMinute) || !Number.isInteger(endMinute) ||
+        startMinute<0 || startMinute>=1440 || endMinute<0 || endMinute>=1440 ||
+        startMinute===endMinute) continue;
+      minutes+=(endMinute>startMinute?endMinute-startMinute:1440-startMinute+endMinute);
+    }
+    return minutes;
+  }
+  private statsOrderedShifts(): Shift[] {
+    return this.config.shifts.filter((shift: Shift)=>this.statsCount(shift.id)>0)
+      .sort((a: Shift,b: Shift)=>{
+        const ai=this.config.cycleShiftIds.indexOf(a.id);
+        const bi=this.config.cycleShiftIds.indexOf(b.id);
+        return (ai<0?9999:ai)-(bi<0?9999:bi);
+      });
+  }
+  private statsOverrides(): number {
+    return this.config.overrides.filter((item: DayOverride)=>{
+      const d=new Date(item.dateKey+'T00:00:00');
+      return d.getFullYear()===this.statsMonth.getFullYear() &&
+        d.getMonth()===this.statsMonth.getMonth();
+    }).length;
   }
   private async addCycleShift(id: string): Promise<void> {
     this.config.cycleShiftIds.push(id);
@@ -666,10 +714,74 @@ struct Index {
             },(s:Shift)=>s.id)
           }.padding(16)
         }.layoutWeight(1)
+      } else if(this.activeTab===3) {
+        Scroll() {
+          Column({space:14}) {
+            Text(this.statsMonthLabel()).fontSize(20).fontWeight(FontWeight.Bold).fontColor('#182230')
+            Row() {
+              Button('‹ 上月').fontSize(12).backgroundColor('#EDF2FA').fontColor('#344054')
+                .onClick(()=>this.changeStatsMonth(-1))
+              Blank()
+              Button('下月 ›').fontSize(12).backgroundColor('#EDF2FA').fontColor('#344054')
+                .onClick(()=>this.changeStatsMonth(1))
+            }
+            Column({space:5}) {
+              Text('本月预计工时').fontSize(12).fontColor('#667085')
+              Text(Math.floor(this.statsMinutes()/60).toString()+'小时'+(this.statsMinutes()%60).toString()+'分')
+                .fontSize(26).fontWeight(FontWeight.Bold).fontColor('#182230')
+              Text('按班次设置的开始和结束时间计算，跨夜班次按次日结束时间统计。')
+                .fontSize(10).fontColor('#98A2B3')
+            }.width('100%').padding(16).backgroundColor('#FFFFFF').borderRadius(14)
+            Column({space:10}) {
+              Text('班次分布').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
+              ForEach(this.statsOrderedShifts(),(s:Shift)=>{
+                const count=this.statsCount(s.id);
+                const days=new Date(this.statsMonth.getFullYear(),this.statsMonth.getMonth()+1,0).getDate();
+                Row({space:8}) {
+                  Column().width(5).height(32).backgroundColor(s.color).borderRadius(3)
+                  Column({space:3}) {
+                    Row() {
+                      Text(s.name).fontSize(13).fontWeight(FontWeight.Medium).fontColor('#344054')
+                      Blank()
+                      Text(count.toString()+' 天 · '+Math.floor(count*100/days).toString()+'%')
+                        .fontSize(11).fontColor('#667085')
+                    }
+                    Stack() {
+                      Row().width('100%').height(6).backgroundColor('#EEF1F5').borderRadius(4)
+                      Row().width((count*100/days).toString()+'%').height(6).backgroundColor(s.color).borderRadius(4)
+                    }.width('100%').height(6)
+                  }.layoutWeight(1)
+                }
+              },(s:Shift)=>s.id)
+              if(this.statsCount('none')>0) {
+                Row() {
+                  Text('未排班').fontSize(12).fontColor('#667085')
+                  Blank()
+                  Text(this.statsCount('none').toString()+' 天').fontSize(12).fontColor('#667085')
+                }
+              }
+            }.width('100%').padding(14).backgroundColor('#FFFFFF').borderRadius(14)
+            Row() {
+              Column({space:4}) {
+                Text('循环长度').fontSize(11).fontColor('#667085')
+                Text(this.config.cycleShiftIds.length.toString()+' 天').fontSize(17).fontWeight(FontWeight.Bold)
+              }.layoutWeight(1)
+              Column({space:4}) {
+                Text('本月单日调整').fontSize(11).fontColor('#667085')
+                Text(this.statsOverrides().toString()+' 天').fontSize(17).fontWeight(FontWeight.Bold)
+              }.layoutWeight(1)
+              Column({space:4}) {
+                Text('本月总天数').fontSize(11).fontColor('#667085')
+                Text(new Date(this.statsMonth.getFullYear(),this.statsMonth.getMonth()+1,0).getDate().toString()+' 天')
+                  .fontSize(17).fontWeight(FontWeight.Bold)
+              }.layoutWeight(1)
+            }.padding(14).backgroundColor('#FFFFFF').borderRadius(14)
+          }.padding(16)
+        }.layoutWeight(1)
       } else {
         Column() {
-          Text(['','','','统计','我的'][this.activeTab]).fontSize(22).fontWeight(FontWeight.Bold)
-          Text('该页面将在后续版本完善').fontSize(13).fontColor('#98A2B3').margin({top:12})
+          Text('我的').fontSize(22).fontWeight(FontWeight.Bold)
+          Text('显示设置与数据备份将在后续同步').fontSize(13).fontColor('#98A2B3').margin({top:12})
         }.layoutWeight(1).width('100%').justifyContent(FlexAlign.Center)
       }
       if(this.showDayShiftPicker) {
