@@ -63,9 +63,18 @@ export class ReminderAgentService {
     let ids: Record<string, number> = {};
     try {
       if (typeof raw === 'string' && raw.length > 0) {
-        ids = JSON.parse(raw) as Record<string, number>;
+        const parsed = JSON.parse(raw) as Record<string, number>;
+        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          Object.keys(parsed).forEach((key: string) => {
+            const value = parsed[key];
+            if (typeof value === 'number' && Number.isInteger(value) && value > 0) {
+              ids[key] = value;
+            }
+          });
+        }
       }
     } catch (_) {
+      // A damaged local index must not be trusted as a valid system ID map.
       ids = {};
     }
 
@@ -81,13 +90,27 @@ export class ReminderAgentService {
       const reminderId = ids[key];
       try {
         await reminderAgentManager.cancelReminder(reminderId);
-      } catch (_) {
-        // Expired or manually removed IDs are harmless during reconciliation.
+        delete ids[key];
+        result.cancelled++;
+        await state.put(IDS_KEY, JSON.stringify(ids));
+        await state.flush();
+      } catch (error) {
+        const code = (error as BusinessError).code;
+        if (code === 1700003) {
+          // The system confirms this ID no longer exists; it is safe to forget.
+          delete ids[key];
+          result.cancelled++;
+          await state.put(IDS_KEY, JSON.stringify(ids));
+          await state.flush();
+        } else {
+          // Keep the ID so a later sync can retry cancellation instead of
+          // silently orphaning a reminder that may still be active.
+          result.success = false;
+          result.message = '旧提醒撤销失败（' + code.toString() +
+            '），已保留系统 ID，稍后可重试同步。';
+          return result;
+        }
       }
-      delete ids[key];
-      result.cancelled++;
-      await state.put(IDS_KEY, JSON.stringify(ids));
-      await state.flush();
     }
 
     for (const item of planned) {
