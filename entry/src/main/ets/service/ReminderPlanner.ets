@@ -47,7 +47,7 @@ export class ReminderPlanner {
       const triggerAt = new Date(target.getTime() - lead * 60000);
       if (triggerAt.getTime() <= now.getTime()) return;
       const dateKey = ScheduleDate.key(shiftDate);
-      const key = dateKey + '|' + shift.id + '|' + kind + '|' + lead.toString();
+      const key = dateKey + '|' + shift.id + '|' + kind + '|' + lead.toString() + '|' + triggerAt.getTime().toString() + '|' + shift.name;
       if (seen.has(key)) return;
       seen.add(key);
       const item = new PlannedShiftReminder();
