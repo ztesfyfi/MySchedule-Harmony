@@ -30,7 +30,7 @@ export class ScheduleDate {
     return d.getFullYear()+'-'+(d.getMonth()+1).toString().padStart(2,'0')+'-'+d.getDate().toString().padStart(2,'0');
   }
   static isValidKey(value: string): boolean {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
     const d = new Date(value+'T00:00:00');
     return !Number.isNaN(d.getTime()) && ScheduleDate.key(d) === value;
   }
