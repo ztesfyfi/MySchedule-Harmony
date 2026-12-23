@@ -1,6 +1,6 @@
 import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
-import { DayOverride, ScheduleConfig, ScheduleDate, Shift } from '../model/ScheduleModel';
+import { DayOverride, ScheduleConfig, ScheduleDate, Shift, ShiftReminderConfig } from '../model/ScheduleModel';
 const STORE='my_schedule_data';
 export class ScheduleStore {
   static async load(context: common.UIAbilityContext): Promise<ScheduleConfig> {
@@ -39,6 +39,29 @@ export class ScheduleStore {
           new Date(obj.anchorDate+'T00:00:00'),new Date(o.dateKey+'T00:00:00'));
         return offset>=0 && offset<obj.cycleDaysLimit;
       });
+
+      const rawReminders=obj.reminders && typeof obj.reminders==='object' ? obj.reminders : {};
+      const normalizedReminders: Record<string, ShiftReminderConfig> = {};
+      Object.keys(rawReminders).forEach((shiftId: string)=>{
+        if(!validShiftIds.has(shiftId)) return;
+        const item=rawReminders[shiftId] as ShiftReminderConfig;
+        if(item===null || typeof item!=='object') return;
+        const normalizeMinutes=(values: number[]): number[]=>{
+          if(!Array.isArray(values)) return [];
+          return Array.from(new Set<number>(values.filter((value: number)=>
+            typeof value==='number' && Number.isInteger(value) && value>=0 && value<=1440)))
+            .sort((a: number,b: number)=>b-a);
+        };
+        const safe=new ShiftReminderConfig();
+        safe.startEnabled=item.startEnabled===true;
+        safe.endEnabled=item.endEnabled===true;
+        safe.startMinutesBefore=normalizeMinutes(item.startMinutesBefore);
+        safe.endMinutesBefore=normalizeMinutes(item.endMinutesBefore);
+        safe.soundEnabled=item.soundEnabled!==false;
+        safe.vibrationEnabled=item.vibrationEnabled!==false;
+        normalizedReminders[shiftId]=safe;
+      });
+      obj.reminders=normalizedReminders;
       return obj;
     } catch (_) { return new ScheduleConfig(); }
   }
