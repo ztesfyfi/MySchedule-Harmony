@@ -137,6 +137,7 @@ struct Index {
       this.backupMessage = '备份格式无效或版本不受支持，原排班数据未更改。';
       return;
     }
+    const previous = this.config;
     try {
       await ScheduleStore.save(this.context, decoded);
       this.config = await ScheduleStore.load(this.context);
@@ -145,7 +146,13 @@ struct Index {
       this.backupMessage = '恢复成功，已按当前版本规则校验并保存排班数据。';
       promptAction.showToast({ message: '备份恢复成功' });
     } catch (_) {
-      this.backupMessage = '恢复失败，原数据可能未能完整写入，请检查存储空间后重试。';
+      this.config = previous;
+      try {
+        await ScheduleStore.save(this.context, previous);
+        this.backupMessage = '恢复失败，已回滚到恢复前的排班数据。';
+      } catch (_) {
+        this.backupMessage = '恢复与回滚均失败，请勿退出应用；请立即复制当前备份文本并联系开发者。';
+      }
     }
   }
   private decodeBackup(raw: string): ScheduleConfig | null {
