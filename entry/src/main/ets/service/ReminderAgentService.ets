@@ -62,20 +62,31 @@ export class ReminderAgentService {
     const raw = await state.get(IDS_KEY, '{}');
     let ids: Record<string, number> = {};
     try {
-      if (typeof raw === 'string' && raw.length > 0) {
+      if (typeof raw !== 'string' || raw.length === 0) {
+        ids = {};
+      } else {
         const parsed = JSON.parse(raw) as Record<string, number>;
-        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          Object.keys(parsed).forEach((key: string) => {
-            const value = parsed[key];
-            if (typeof value === 'number' && Number.isInteger(value) && value > 0) {
-              ids[key] = value;
-            }
-          });
+        if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('invalid reminder ID index shape');
+        }
+        const usedIds = new Set<number>();
+        const keys = Object.keys(parsed);
+        for (const key of keys) {
+          const value = parsed[key];
+          if (key.length === 0 || typeof value !== 'number' ||
+            !Number.isInteger(value) || value <= 0 || usedIds.has(value)) {
+            throw new Error('invalid or duplicated reminder ID');
+          }
+          usedIds.add(value);
+          ids[key] = value;
         }
       }
     } catch (_) {
-      // A damaged local index must not be trusted as a valid system ID map.
-      ids = {};
+      // Fail closed: losing this index could orphan live system reminders.
+      // Keep the original Preferences value untouched for manual recovery.
+      result.success = false;
+      result.message = '本地系统提醒索引损坏，已暂停同步以避免重复发布或遗留提醒。请先备份应用数据后再处理。';
+      return result;
     }
 
     const planned = ReminderPlanner.upcoming(config, new Date(), ReminderPlanner.MAX_AGENT_REMINDERS);
