@@ -3,6 +3,12 @@ import { common } from '@kit.AbilityKit';
 import { DayOverride, ScheduleConfig, ScheduleDate, Shift, ShiftReminderConfig } from '../model/ScheduleModel';
 const STORE='my_schedule_data';
 export class ScheduleStore {
+  private static isValidShiftTimePair(start: string, end: string): boolean {
+    if (start.length === 0 && end.length === 0) return true;
+    const pattern = /^(?:[01]\\d|2[0-3]):[0-5]\\d$/;
+    return pattern.test(start) && pattern.test(end) && start !== end;
+  }
+
   static async load(context: common.UIAbilityContext): Promise<ScheduleConfig> {
     const p=await preferences.getPreferences(context,{name:STORE});
     const raw=await p.get('config','');
@@ -19,10 +25,17 @@ export class ScheduleStore {
         defaults.cycleDaysLimit;
 
       const rawShifts=Array.isArray(obj.shifts) ? obj.shifts : defaults.shifts;
-      obj.shifts=rawShifts.filter((s: Shift)=>s!==null && typeof s==='object' &&
-        typeof s.id==='string' && s.id.length>0 &&
-        typeof s.name==='string' && typeof s.startTime==='string' &&
-        typeof s.endTime==='string' && typeof s.color==='string');
+      const seenShiftIds = new Set<string>();
+      obj.shifts = [];
+      rawShifts.forEach((s: Shift) => {
+        if (s === null || typeof s !== 'object' || typeof s.id !== 'string' ||
+          s.id.length === 0 || seenShiftIds.has(s.id) || typeof s.name !== 'string' ||
+          s.name.trim().length === 0 || typeof s.startTime !== 'string' ||
+          typeof s.endTime !== 'string' || !ScheduleStore.isValidShiftTimePair(s.startTime, s.endTime) ||
+          typeof s.color !== 'string') return;
+        seenShiftIds.add(s.id);
+        obj.shifts.push(s);
+      });
       if(obj.shifts.length===0) obj.shifts=defaults.shifts;
 
       const validShiftIds=new Set<string>(obj.shifts.map((s: Shift)=>s.id));
