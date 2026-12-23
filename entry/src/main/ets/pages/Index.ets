@@ -169,7 +169,7 @@ struct Index {
         reminders: this.config.reminders
       }
     }, null, 2);
-    this.backupMessage = '已生成 Android/HarmonyOS 通用排班备份。Android 当前仅恢复排班数据；每班次提醒配置仅在 HarmonyOS 之间恢复。';
+    this.backupMessage = '已生成 Android/HarmonyOS 通用排班备份，包含班次、循环、单日调整和每班次提醒配置。';
   }
   private async restoreBackup(): Promise<void> {
     const decoded = this.decodeBackup(this.backupText);
