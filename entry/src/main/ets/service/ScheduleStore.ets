@@ -5,7 +5,7 @@ const STORE='my_schedule_data';
 export class ScheduleStore {
   private static isValidShiftTimePair(start: string, end: string): boolean {
     if (start.length === 0 && end.length === 0) return true;
-    const pattern = /^(?:[01]\\d|2[0-3]):[0-5]\\d$/;
+    const pattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
     return pattern.test(start) && pattern.test(end) && start !== end;
   }
 
