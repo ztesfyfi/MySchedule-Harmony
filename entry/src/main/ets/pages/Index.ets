@@ -183,7 +183,7 @@ struct Index {
           if (item === null || typeof item !== 'object' || typeof item['id'] !== 'string' ||
             typeof item['name'] !== 'string' || typeof item['start'] !== 'string' ||
             typeof item['end'] !== 'string' || typeof item['color'] !== 'number') return null;
-          const color = (item['color'] as number).toString(16).padStart(8, '0').slice(-6);
+          const color = ((item['color'] as number) >>> 0).toString(16).padStart(8, '0').slice(-6);
           shifts.push(new Shift(item['id'] as string, item['name'] as string,
             item['start'] as string, item['end'] as string, '#' + color));
         }
@@ -214,7 +214,7 @@ struct Index {
       if (config.shifts.length === 0 || config.cycleShiftIds.length === 0 ||
         config.cycleShiftIds.length > ScheduleDate.MAX_CYCLE_DAYS) return null;
       const ids = new Set<string>();
-      const timePattern = /^(?:[01]\\d|2[0-3]):[0-5]\\d$/;
+      const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
       for (const shift of config.shifts) {
         if (shift === null || typeof shift !== 'object' || typeof shift.id !== 'string' ||
           shift.id.length === 0 || ids.has(shift.id) || typeof shift.name !== 'string' ||
