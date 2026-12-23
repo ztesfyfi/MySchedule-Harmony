@@ -957,19 +957,19 @@ struct Index {
                 Text(this.dateFontSize.toString()).fontSize(12).fontColor('#667085')
               }
               Slider({ value: this.dateFontSize, min: 12, max: 28, step: 1, style: SliderStyle.OutSet })
-                .onChange((value: number) => { this.dateFontSize = Math.round(value); this.saveFontSize('date_font_size', value); })
+                .onChange((value: number, mode: SliderChangeMode) => { this.dateFontSize = Math.round(value); if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) this.saveFontSize('date_font_size', value); })
               Row() {
                 Text('农历字体').fontSize(13).fontColor('#344054').layoutWeight(1)
                 Text(this.lunarFontSize.toString()).fontSize(12).fontColor('#667085')
               }
               Slider({ value: this.lunarFontSize, min: 8, max: 18, step: 1, style: SliderStyle.OutSet })
-                .onChange((value: number) => { this.lunarFontSize = Math.round(value); this.saveFontSize('lunar_font_size', value); })
+                .onChange((value: number, mode: SliderChangeMode) => { this.lunarFontSize = Math.round(value); if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) this.saveFontSize('lunar_font_size', value); })
               Row() {
                 Text('班次字体').fontSize(13).fontColor('#344054').layoutWeight(1)
                 Text(this.shiftFontSize.toString()).fontSize(12).fontColor('#667085')
               }
               Slider({ value: this.shiftFontSize, min: 8, max: 22, step: 1, style: SliderStyle.OutSet })
-                .onChange((value: number) => { this.shiftFontSize = Math.round(value); this.saveFontSize('shift_font_size', value); })
+                .onChange((value: number, mode: SliderChangeMode) => { this.shiftFontSize = Math.round(value); if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) this.saveFontSize('shift_font_size', value); })
               Row() {
                 Column({space:4}) {
                   Text('简洁月历').fontSize(14).fontColor('#344054')
