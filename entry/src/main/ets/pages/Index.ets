@@ -6,6 +6,7 @@ import { http } from '@kit.NetworkKit';
 import { preferences } from '@kit.ArkData';
 import { DayOverride, ScheduleConfig, ScheduleDate, Shift, ShiftReminderConfig } from '../model/ScheduleModel';
 import { ScheduleStore } from '../service/ScheduleStore';
+import { ReminderAgentService } from '../service/ReminderAgentService';
 
 @Entry
 @Component
@@ -27,6 +28,9 @@ struct Index {
   @State private reminderIsStart: boolean = true;
   @State private reminderEditIndex: number = -1;
   @State private reminderMinutesText: string = '';
+  @State private reminderStatus: string = '尚未启用系统后台提醒。';
+  private reminderSyncRunning: boolean = false;
+  private reminderSyncPending: boolean = false;
   @State private touchStartX: number = 0;
   @State private lunarDates: Record<string, string> = {};
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
@@ -36,6 +40,7 @@ struct Index {
   aboutToAppear(): void { this.initialize(); }
   private async initialize(): Promise<void> {
     await this.restore();
+    await this.refreshReminderQueue();
     await this.loadLunarData();
     await this.fetchHkoMonth(this.month);
   }
@@ -103,7 +108,36 @@ struct Index {
     this.config = await ScheduleStore.load(this.context);
     this.durationText = this.config.cycleDaysLimit.toString();
   }
-  private async save(): Promise<void> { await ScheduleStore.save(this.context,this.config); }
+  private async save(): Promise<void> {
+    await ScheduleStore.save(this.context,this.config);
+    this.refreshReminderQueue();
+  }
+  private async refreshReminderQueue(): Promise<void> {
+    if (this.reminderSyncRunning) {
+      this.reminderSyncPending = true;
+      return;
+    }
+    this.reminderSyncRunning = true;
+    do {
+      this.reminderSyncPending = false;
+      try {
+        const result = await ReminderAgentService.syncIfEnabled(this.context,this.config);
+        if (result.message !== '尚未启用系统后台提醒。') this.reminderStatus = result.message;
+      } catch (_) {
+        this.reminderStatus = '系统提醒同步失败，请稍后重试。';
+      }
+    } while (this.reminderSyncPending);
+    this.reminderSyncRunning = false;
+  }
+  private async enableBackgroundReminders(): Promise<void> {
+    this.reminderStatus = '正在请求通知授权并同步系统提醒…';
+    try {
+      const result = await ReminderAgentService.requestEnableAndSync(this.context,this.config);
+      this.reminderStatus = result.message;
+    } catch (_) {
+      this.reminderStatus = '启用失败，请检查系统通知设置和华为代理提醒开放能力。';
+    }
+  }
   private cloneConfig(): ScheduleConfig {
     const c=new ScheduleConfig();
     c.anchorDate=this.config.anchorDate;
@@ -530,8 +564,14 @@ struct Index {
             Text('排班提醒').fontSize(20).fontWeight(FontWeight.Bold).fontColor('#182230')
             Text('每个班次分别设置上班、下班提醒。提前时间可自由添加、修改和删除，0 表示到点提醒。')
               .fontSize(12).fontColor('#667085')
-            Text('后台代理响铃正在接入；当前版本先保存提醒配置，尚不能保证 App 退出后触发。')
-              .fontSize(11).fontColor('#B7791F')
+            Column({space:8}) {
+              Text(this.reminderStatus).fontSize(11).fontColor('#B7791F')
+              Button('启用 / 同步系统后台提醒').width('100%').height(38)
+                .backgroundColor('#3478F6').fontColor('#FFFFFF')
+                .onClick(()=>this.enableBackgroundReminders())
+              Text('说明：手机/平板需获得华为代理提醒开放能力；声明权限不代表已获配额。系统最多管理 30 条近期提醒（此版本按 30 条保守调度），打开应用或修改排班时补充队列。系统代理提醒的声音与震动由系统控制，当前不能按班次分别关闭。')
+                .fontSize(10).fontColor('#98A2B3')
+            }.padding(12).backgroundColor('#FFFFFF').borderRadius(12)
             ForEach(this.config.shifts,(s:Shift)=>{
               const config=this.reminderConfig(s.id);
               const hasTime=s.startTime.length>0 && s.endTime.length>0;
