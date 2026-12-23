@@ -1,0 +1,148 @@
+import { common } from '@kit.AbilityKit';
+import { preferences } from '@kit.ArkData';
+import { reminderAgentManager } from '@kit.BackgroundTasksKit';
+import { notificationManager } from '@kit.NotificationKit';
+import { ScheduleConfig } from '../model/ScheduleModel';
+import { PlannedShiftReminder, ReminderPlanner } from './ReminderPlanner';
+
+const STATE_STORE = 'reminder_agent_state';
+const ENABLED_KEY = 'enabled';
+const IDS_KEY = 'published_ids';
+
+export class ReminderSyncResult {
+  success: boolean = false;
+  message: string = '';
+  published: number = 0;
+  retained: number = 0;
+  cancelled: number = 0;
+}
+
+export class ReminderAgentService {
+  /**
+   * Must be called from an explicit user action after the page has loaded.
+   * Notification authorization is user-controlled; agent-reminder entitlement
+   * is separately controlled by Huawei and cannot be granted by this prompt.
+   */
+  static async requestEnableAndSync(context: common.UIAbilityContext,
+    config: ScheduleConfig): Promise<ReminderSyncResult> {
+    const result = new ReminderSyncResult();
+    try {
+      await notificationManager.requestEnableNotification(context);
+    } catch (error) {
+      result.message = '通知授权未完成，请在系统设置中允许本应用发送通知。';
+      return result;
+    }
+    const sync = await ReminderAgentService.sync(context, config);
+    if (sync.success) {
+      const state = await preferences.getPreferences(context, { name: STATE_STORE });
+      await state.put(ENABLED_KEY, true);
+      await state.flush();
+    }
+    return sync;
+  }
+
+  static async syncIfEnabled(context: common.UIAbilityContext,
+    config: ScheduleConfig): Promise<ReminderSyncResult> {
+    const state = await preferences.getPreferences(context, { name: STATE_STORE });
+    const enabled = await state.get(ENABLED_KEY, false);
+    if (enabled !== true) {
+      const result = new ReminderSyncResult();
+      result.success = true;
+      result.message = '尚未启用系统后台提醒。';
+      return result;
+    }
+    return ReminderAgentService.sync(context, config);
+  }
+
+  private static async sync(context: common.UIAbilityContext,
+    config: ScheduleConfig): Promise<ReminderSyncResult> {
+    const result = new ReminderSyncResult();
+    const state = await preferences.getPreferences(context, { name: STATE_STORE });
+    const raw = await state.get(IDS_KEY, '{}');
+    let ids: Record<string, number> = {};
+    try {
+      if (typeof raw === 'string' && raw.length > 0) {
+        ids = JSON.parse(raw) as Record<string, number>;
+      }
+    } catch (_) {
+      ids = {};
+    }
+
+    const planned = ReminderPlanner.upcoming(config, new Date(), ReminderPlanner.MAX_AGENT_REMINDERS);
+    const desired = new Map<string, PlannedShiftReminder>();
+    planned.forEach((item: PlannedShiftReminder) => desired.set(item.key, item));
+
+    // Remove stale schedules first so the system quota is available for new
+    // items. Existing desired reminders remain active if a later publish fails.
+    const oldKeys = Object.keys(ids);
+    for (const key of oldKeys) {
+      if (desired.has(key)) continue;
+      const reminderId = ids[key];
+      try {
+        await reminderAgentManager.cancelReminder(reminderId);
+      } catch (_) {
+        // Expired or manually removed IDs are harmless during reconciliation.
+      }
+      delete ids[key];
+      result.cancelled++;
+      await state.put(IDS_KEY, JSON.stringify(ids));
+      await state.flush();
+    }
+
+    for (const item of planned) {
+      if (Number.isInteger(ids[item.key]) && ids[item.key] > 0) {
+        result.retained++;
+        continue;
+      }
+      const request: reminderAgentManager.ReminderRequestCalendar = {
+        reminderType: reminderAgentManager.ReminderType.REMINDER_TYPE_CALENDAR,
+        dateTime: {
+          year: item.triggerAt.getFullYear(),
+          month: item.triggerAt.getMonth() + 1,
+          day: item.triggerAt.getDate(),
+          hour: item.triggerAt.getHours(),
+          minute: item.triggerAt.getMinutes(),
+          second: 0
+        },
+        title: item.title,
+        content: item.content,
+        ringDuration: 1,
+        wantAgent: {
+          pkgName: 'com.ztesfyfi.myschedule',
+          abilityName: 'EntryAbility'
+        }
+      };
+      try {
+        const reminderId = await reminderAgentManager.publishReminder(request);
+        ids[item.key] = reminderId;
+        result.published++;
+        await state.put(IDS_KEY, JSON.stringify(ids));
+        await state.flush();
+      } catch (error) {
+        const code = (error as BusinessError).code;
+        result.success = false;
+        if (code === 1700002) {
+          result.message = '系统拒绝发布后台提醒（1700002）：可能尚未获得华为代理提醒开放能力，或已达到系统数量上限。';
+        } else if (code === 1700001) {
+          result.message = '系统通知未开启（1700001），请在系统设置中允许通知。';
+        } else if (code === 201) {
+          result.message = '缺少代理提醒授权（201）。声明权限不等于获得华为开放能力，需先完成能力申请和签名配置。';
+        } else {
+          result.message = '系统后台提醒发布失败：' + code.toString();
+        }
+        return result;
+      }
+    }
+
+    result.success = true;
+    result.message = planned.length === 0
+      ? '已同步：当前没有尚未触发的提醒。'
+      : '已同步最近 ' + planned.length.toString() + ' 条系统提醒；应用再次打开或排班变更时会补充队列。';
+    return result;
+  }
+}
+
+type BusinessError = {
+  code: number;
+  message: string;
+};
