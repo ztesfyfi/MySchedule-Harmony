@@ -17,6 +17,9 @@ struct Index {
   @State private config: ScheduleConfig = new ScheduleConfig();
   @State private activeTab: number = 0;
   @State private compactCalendar: boolean = false;
+  @State private dateFontSize: number = 25;
+  @State private lunarFontSize: number = 10;
+  @State private shiftFontSize: number = 10;
   @State private showShiftEditor: boolean = false;
   @State private showDayShiftPicker: boolean = false;
   @State private showCycleSettings: boolean = true;
@@ -118,8 +121,30 @@ struct Index {
     try {
       const p = await preferences.getPreferences(this.context, { name: 'display_settings' });
       this.compactCalendar = await p.get('compact_calendar', false) === true;
+      this.dateFontSize = this.normalizeFontSize(await p.get('date_font_size', 25), 12, 28, 25);
+      this.lunarFontSize = this.normalizeFontSize(await p.get('lunar_font_size', 10), 8, 18, 10);
+      this.shiftFontSize = this.normalizeFontSize(await p.get('shift_font_size', 10), 8, 22, 10);
     } catch (_) {
       this.compactCalendar = false;
+      this.dateFontSize = 25;
+      this.lunarFontSize = 10;
+      this.shiftFontSize = 10;
+    }
+  }
+  private normalizeFontSize(value: number, min: number, max: number, fallback: number): number {
+    return Number.isFinite(value) ? Math.max(min, Math.min(max, Math.round(value))) : fallback;
+  }
+  private async saveFontSize(key: string, value: number): Promise<void> {
+    const ranges: Record<string, number[]> = { date_font_size: [12, 28], lunar_font_size: [8, 18], shift_font_size: [8, 22] };
+    const range = ranges[key];
+    if (range === undefined) return;
+    const normalized = this.normalizeFontSize(value, range[0], range[1], range[0]);
+    try {
+      const p = await preferences.getPreferences(this.context, { name: 'display_settings' });
+      await p.put(key, normalized);
+      await p.flush();
+    } catch (_) {
+      promptAction.showToast({ message: '显示设置保存失败，请重试' });
     }
   }
   private async createBackup(): Promise<void> {
@@ -574,18 +599,18 @@ struct Index {
                     Column({space:0}) {
                       Row({space:3}) {
                         Text(d.getDate().toString()).width(27).height(this.compactCalendar?24:28).textAlign(TextAlign.Center)
-                          .fontSize(this.compactCalendar?13:15).fontWeight(this.selectedKey()===ScheduleDate.key(d)?FontWeight.Bold:FontWeight.Medium)
+                          .fontSize(this.dateFontSize).fontWeight(this.selectedKey()===ScheduleDate.key(d)?FontWeight.Bold:FontWeight.Medium)
                           .fontColor(this.selectedKey()===ScheduleDate.key(d)?'#FFFFFF':'#263445')
                           .borderRadius(15)
                           .backgroundColor(this.selectedKey()===ScheduleDate.key(d)?'#3478F6':Color.Transparent)
                         Column({space:0}) {
                           ForEach(this.lunar(d).split('').slice(0,3),(ch:string,index:number)=>{
-                            Text(ch).fontSize(this.compactCalendar?6:7).fontColor('#98A2B3').height(this.compactCalendar?7:8).textAlign(TextAlign.Center)
+                            Text(ch).fontSize(this.lunarFontSize).fontColor('#98A2B3').height(this.compactCalendar?7:8).textAlign(TextAlign.Center)
                           },(ch:string,index:number)=>index.toString())
                         }.justifyContent(FlexAlign.Center)
                       }.width('100%').height(this.compactCalendar?20:24).justifyContent(FlexAlign.Center)
                       Text(this.shift(d).name).width('100%').height(this.compactCalendar?16:20).textAlign(TextAlign.Center)
-                        .fontSize(this.compactCalendar?7:8).fontColor(this.shift(d).color).maxLines(2)
+                        .fontSize(this.shiftFontSize).fontColor(this.shift(d).color).maxLines(2)
                     }.width('100%').height(this.compactCalendar?38:48).justifyContent(FlexAlign.Center)
                       .onClick(()=>this.selected=d as Date)
                       .gesture(LongPressGesture().onAction(()=>{this.selected=d as Date;this.showDayShiftPicker=true}))
@@ -925,6 +950,24 @@ struct Index {
             Text('我的').fontSize(22).fontWeight(FontWeight.Bold).fontColor('#182230')
             Column({space:10}) {
               Text('显示设置').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#344054')
+              Row() {
+                Text('公历日期字体').fontSize(13).fontColor('#344054').layoutWeight(1)
+                Text(this.dateFontSize.toString()).fontSize(12).fontColor('#667085')
+              }
+              Slider({ value: this.dateFontSize, min: 12, max: 28, step: 1, style: SliderStyle.OutSet })
+                .onChange((value: number) => { this.dateFontSize = Math.round(value); this.saveFontSize('date_font_size', value); })
+              Row() {
+                Text('农历字体').fontSize(13).fontColor('#344054').layoutWeight(1)
+                Text(this.lunarFontSize.toString()).fontSize(12).fontColor('#667085')
+              }
+              Slider({ value: this.lunarFontSize, min: 8, max: 18, step: 1, style: SliderStyle.OutSet })
+                .onChange((value: number) => { this.lunarFontSize = Math.round(value); this.saveFontSize('lunar_font_size', value); })
+              Row() {
+                Text('班次字体').fontSize(13).fontColor('#344054').layoutWeight(1)
+                Text(this.shiftFontSize.toString()).fontSize(12).fontColor('#667085')
+              }
+              Slider({ value: this.shiftFontSize, min: 8, max: 22, step: 1, style: SliderStyle.OutSet })
+                .onChange((value: number) => { this.shiftFontSize = Math.round(value); this.saveFontSize('shift_font_size', value); })
               Row() {
                 Column({space:4}) {
                   Text('简洁月历').fontSize(14).fontColor('#344054')
