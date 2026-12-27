@@ -901,29 +901,8 @@ struct Index {
                   .backgroundColor('#EEF4FF').fontColor('#3478F6')
                   .onClick(()=>this.openReminderEditor(s.id,false,-1))
                 Divider().color('#EEF1F5')
-                Row() {
-                  Text('提醒声音').fontSize(12).fontColor('#344054')
-                  Blank()
-                  Toggle({type:ToggleType.Switch,isOn:config.soundEnabled})
-                    .onChange((v:boolean)=>{
-                      const next=new ShiftReminderConfig();
-                      next.startEnabled=config.startEnabled; next.endEnabled=config.endEnabled;
-                      next.startMinutesBefore=[...config.startMinutesBefore];
-                      next.endMinutesBefore=[...config.endMinutesBefore];
-                      next.soundEnabled=v; next.vibrationEnabled=config.vibrationEnabled;
-                      this.saveReminderConfig(s.id,next);
-                    })
-                  Text('震动').fontSize(12).fontColor('#344054').margin({left:12})
-                  Toggle({type:ToggleType.Switch,isOn:config.vibrationEnabled})
-                    .onChange((v:boolean)=>{
-                      const next=new ShiftReminderConfig();
-                      next.startEnabled=config.startEnabled; next.endEnabled=config.endEnabled;
-                      next.startMinutesBefore=[...config.startMinutesBefore];
-                      next.endMinutesBefore=[...config.endMinutesBefore];
-                      next.soundEnabled=config.soundEnabled; next.vibrationEnabled=v;
-                      this.saveReminderConfig(s.id,next);
-                    })
-                }
+                Text('声音与震动由鸿蒙系统代理提醒统一控制，当前无法按班次单独设置；请在系统通知设置中调整。')
+                  .fontSize(10).fontColor('#98A2B3')
               }.padding(14).backgroundColor('#FFFFFF').borderRadius(14)
             },(s:Shift)=>s.id)
           }.padding(16)
