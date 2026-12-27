@@ -602,13 +602,19 @@ struct Index {
       promptAction.showToast({message:'至少保留一个班次'});
       return;
     }
-    this.config.shifts=this.config.shifts.filter((s:Shift)=>s.id!==id);
-    this.config.cycleShiftIds=this.config.cycleShiftIds.filter((x:string)=>x!==id);
-    this.config.overrides=this.config.overrides.filter((o:DayOverride)=>o.shiftId!==id);
+    const remaining=this.config.shifts.filter((s:Shift)=>s.id!==id);
+    const replacementId=remaining[0].id;
+    this.config.shifts=remaining;
+    // Match Android: preserve the cycle length and each affected date by
+    // redirecting references to the first remaining shift instead of dropping them.
+    this.config.cycleShiftIds=this.config.cycleShiftIds.map((shiftId:string)=>
+      shiftId===id ? replacementId : shiftId);
+    this.config.overrides=this.config.overrides.map((item:DayOverride)=>
+      item.shiftId===id ? new DayOverride(item.dateKey,replacementId) : item);
     delete this.config.reminders[id];
     this.config=this.cloneConfig();
     await this.save();
-    promptAction.showToast({message:'班次及其循环引用、单日覆盖已删除'});
+    promptAction.showToast({message:'班次已删除，原循环和单日调整已转到 '+remaining[0].name});
   }
 
   build() {
