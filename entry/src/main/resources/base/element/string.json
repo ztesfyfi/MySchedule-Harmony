@@ -1,1 +1,1 @@
-{"string":[{"name":"module_desc","value":"我的排班原生鸿蒙版"},{"name":"EntryAbility_desc","value":"排班日历"}]}
+{"string":[{"name":"module_desc","value":"我的排班原生鸿蒙版"},{"name":"EntryAbility_desc","value":"排班日历"},{"name":"permission_reason","value":"用于在班次开始和结束前按用户设置发送排班提醒"}]}
