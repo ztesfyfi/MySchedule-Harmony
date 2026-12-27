@@ -501,6 +501,12 @@ struct Index {
     this.showReminderEditor=true;
   }
   private async commitReminderEditor(): Promise<void> {
+    const shift=this.config.shifts.find((item: Shift)=>item.id===this.reminderShiftId);
+    if (shift === undefined || shift.startTime.length===0 || shift.endTime.length===0) {
+      promptAction.showToast({message:'无时间班次不能设置上下班提醒'});
+      this.showReminderEditor=false;
+      return;
+    }
     const value=parseInt(this.reminderMinutesText);
     if(Number.isNaN(value) || value<0 || value>1440 || !Number.isInteger(value)) {
       promptAction.showToast({message:'提前时间必须为 0～1440 分钟'});
@@ -522,6 +528,11 @@ struct Index {
     this.showReminderEditor=false;
   }
   private async removeReminderTime(id: string,isStart: boolean,index: number): Promise<void> {
+    const shift=this.config.shifts.find((item: Shift)=>item.id===id);
+    if (shift === undefined || shift.startTime.length===0 || shift.endTime.length===0) {
+      promptAction.showToast({message:'无时间班次不能设置上下班提醒'});
+      return;
+    }
     const current=this.reminderConfig(id);
     const updated=new ShiftReminderConfig();
     updated.startEnabled=current.startEnabled;
