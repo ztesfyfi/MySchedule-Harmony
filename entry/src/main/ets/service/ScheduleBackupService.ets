@@ -21,7 +21,7 @@ export class ScheduleBackupService {
     });
     return JSON.stringify({
       format: 'myschedule',
-      version: 3,
+      version: 2,
       data: {
         shifts: shifts,
         cycle: schedule.cycleShiftIds,
@@ -37,7 +37,7 @@ export class ScheduleBackupService {
     const envelope = JSON.parse(raw) as Record<string, Object>;
     if (envelope === null || typeof envelope !== 'object' || Array.isArray(envelope) ||
       envelope['format'] !== 'myschedule' ||
-      (envelope['version'] !== 1 && envelope['version'] !== 2 && envelope['version'] !== 3)) {
+      (envelope['version'] !== 1 && envelope['version'] !== 2)) {
       throw new Error('备份格式无效或版本不受支持');
     }
     const data = envelope['data'] as Record<string, Object>;
