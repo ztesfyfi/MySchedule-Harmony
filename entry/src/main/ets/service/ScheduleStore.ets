@@ -44,17 +44,20 @@ export class ScheduleStore {
     }
 
     const seenIds = new Set<string>();
+    const seenNames = new Set<string>();
     const validShifts: Shift[] = [];
     obj.shifts.forEach((shift: Shift) => {
       if (shift === null || typeof shift !== 'object' || typeof shift.id !== 'string' ||
         shift.id.length === 0 || seenIds.has(shift.id) || typeof shift.name !== 'string' ||
-        shift.name.trim().length === 0 || typeof shift.startTime !== 'string' ||
+        shift.name.trim().length === 0 || shift.name.length > 20 || ',' in shift.name ||
+        shift.name.includes('\n') || seenNames.has(shift.name) || typeof shift.startTime !== 'string' ||
         typeof shift.endTime !== 'string' ||
         !ScheduleStore.isValidShiftTimePair(shift.startTime, shift.endTime) ||
         typeof shift.color !== 'string' || shift.color.length === 0) {
         throw new Error('班次数据无效，已停止加载以保护原数据');
       }
       seenIds.add(shift.id);
+      seenNames.add(shift.name);
       validShifts.push(shift);
     });
     const validIds = new Set<string>(validShifts.map((shift: Shift) => shift.id));
@@ -103,16 +106,19 @@ export class ScheduleStore {
       throw new Error('排班持续天数应在 1–3650 天之间');
     }
     const seenIds = new Set<string>();
+    const seenNames = new Set<string>();
     c.shifts.forEach((shift: Shift) => {
       if (shift === null || typeof shift !== 'object' || typeof shift.id !== 'string' ||
         shift.id.length === 0 || seenIds.has(shift.id) || typeof shift.name !== 'string' ||
-        shift.name.trim().length === 0 || typeof shift.startTime !== 'string' ||
+        shift.name.trim().length === 0 || shift.name.length > 20 || ',' in shift.name ||
+        shift.name.includes('\n') || seenNames.has(shift.name) || typeof shift.startTime !== 'string' ||
         typeof shift.endTime !== 'string' ||
         !ScheduleStore.isValidShiftTimePair(shift.startTime, shift.endTime) ||
         typeof shift.color !== 'string' || shift.color.length === 0) {
         throw new Error('班次数据无效，未保存排班');
       }
       seenIds.add(shift.id);
+      seenNames.add(shift.name);
     });
     if (!Array.isArray(c.overrides)) throw new Error('单日调整数据格式异常');
     const anchor = new Date(c.anchorDate + 'T00:00:00');
