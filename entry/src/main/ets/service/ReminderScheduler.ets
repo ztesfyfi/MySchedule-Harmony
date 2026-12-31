@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { notificationManager } from '@kit.NotificationKit';
 import { reminderAgentManager } from '@kit.BackgroundTasksKit';
-import { DayOverride, ScheduleConfig, ScheduleDate, Shift } from '../model/ScheduleModel';
+import { ScheduleConfig, ScheduleDate, Shift } from '../model/ScheduleModel';
 import { ReminderSettings, ShiftReminderConfig } from '../model/ReminderModel';
 import { ReminderStore } from './ReminderStore';
 
@@ -163,11 +163,13 @@ export class ReminderScheduler {
       }
       if (config.endEnabled) {
         config.endMinutesBefore.forEach((minutes: number) => {
-          let eventAt = new Date(date.getFullYear(), date.getMonth(), date.getDate(),
-            end.hour, end.minute, 0, 0);
           const startMinutes = start.hour * 60 + start.minute;
           const endMinutes = end.hour * 60 + end.minute;
-          if (endMinutes <= startMinutes) eventAt = new Date(eventAt.getTime() + 86400000);
+          const eventAt = endMinutes <= startMinutes
+            ? new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1,
+              end.hour, end.minute, 0, 0)
+            : new Date(date.getFullYear(), date.getMonth(), date.getDate(),
+              end.hour, end.minute, 0, 0);
           const triggerAt = new Date(eventAt.getTime() - minutes * 60000);
           if (triggerAt.getTime() > now.getTime()) {
             plans.push({
