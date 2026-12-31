@@ -139,14 +139,29 @@ export class ReminderScheduler {
   private static async readPublishedIds(context: common.UIAbilityContext): Promise<number[]> {
     const p = await preferences.getPreferences(context, { name: STATE_STORE });
     const raw = await p.get(IDS_KEY, '[]');
-    if (typeof raw !== 'string') return [];
-    try {
-      const parsed = JSON.parse(raw) as number[];
-      return Array.isArray(parsed) ? parsed.filter((id: number) =>
-        Number.isInteger(id) && id > 0) : [];
-    } catch (_) {
-      return [];
+    if (typeof raw !== 'string' || raw.length === 0) {
+      throw new Error('后台提醒 ID 记录类型异常，已停止重排以保护旧提醒');
     }
+    let parsed: Object;
+    try {
+      parsed = JSON.parse(raw) as Object;
+    } catch (_) {
+      throw new Error('后台提醒 ID 记录损坏，已停止重排以保护旧提醒');
+    }
+    if (!Array.isArray(parsed)) {
+      throw new Error('后台提醒 ID 记录结构异常，已停止重排以保护旧提醒');
+    }
+    const ids: number[] = [];
+    const seen = new Set<number>();
+    (parsed as Object[]).forEach((value: Object) => {
+      if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0 ||
+        seen.has(value as number)) {
+        throw new Error('后台提醒 ID 列表包含非法或重复 ID，已停止重排以保护旧提醒');
+      }
+      ids.push(value as number);
+      seen.add(value as number);
+    });
+    return ids;
   }
 
   private static async clearSignature(context: common.UIAbilityContext): Promise<void> {
@@ -157,22 +172,16 @@ export class ReminderScheduler {
 
   static async cancelPublished(context: common.UIAbilityContext): Promise<number> {
     const p = await preferences.getPreferences(context, { name: STATE_STORE });
-    const raw = await p.get(IDS_KEY, '[]');
-    let ids: number[] = [];
-    if (typeof raw === 'string') {
-      try {
-        const parsed = JSON.parse(raw) as number[];
-        if (Array.isArray(parsed)) ids = parsed.filter((id: number) =>
-          Number.isInteger(id) && id > 0);
-      } catch (_) {}
-    }
+    // Parse strictly before attempting cancellation. A damaged ledger must never
+    // be interpreted as an empty list or overwritten, otherwise live reminders
+    // become untracked and may be duplicated by the next refill.
+    const ids = await ReminderScheduler.readPublishedIds(context);
     const failedIds: number[] = [];
     for (const id of ids) {
       try {
         await reminderAgentManager.cancelReminder(id);
       } catch (_) {
-        // Keep failed IDs so a later refresh can retry instead of losing track
-        // and publishing duplicates over reminders that may still be active.
+        // Keep failed IDs so a later refresh can retry instead of losing track.
         failedIds.push(id);
       }
     }
