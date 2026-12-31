@@ -23,6 +23,23 @@ export class ReminderScheduler {
   // Serialize all reminder mutations so foreground refill, settings edits and
   // schedule changes cannot cancel or overwrite one another's published IDs.
   private static syncQueue: Promise<void> = Promise.resolve();
+  private static backupRestoreInProgress: boolean = false;
+
+  static isBackupRestoreInProgress(): boolean {
+    return ReminderScheduler.backupRestoreInProgress;
+  }
+
+  // Close the foreground-refill gate synchronously, then wait for any
+  // scheduler mutation already queued before the restore began.
+  static async beginBackupRestore(): Promise<void> {
+    ReminderScheduler.backupRestoreInProgress = true;
+    await ReminderScheduler.syncQueue;
+  }
+
+  static endBackupRestore(): void {
+    ReminderScheduler.backupRestoreInProgress = false;
+  }
+
   static async notificationEnabled(): Promise<boolean> {
     try {
       return await notificationManager.isNotificationEnabled();
