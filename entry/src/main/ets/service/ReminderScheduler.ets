@@ -31,10 +31,6 @@ export class ReminderScheduler {
     await notificationManager.requestEnableNotification(context);
   }
 
-  static async openNotificationSettings(context: common.UIAbilityContext): Promise<void> {
-    await notificationManager.openNotificationSettings(context);
-  }
-
   static async reschedule(
     context: common.UIAbilityContext,
     schedule: ScheduleConfig
