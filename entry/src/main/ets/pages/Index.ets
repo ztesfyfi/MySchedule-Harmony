@@ -459,9 +459,14 @@ struct Index {
                 Text('选择颜色（128 色） · 当前 '+this.newColor).fontSize(12).fontColor('#667085')
                 Flex({wrap:FlexWrap.Wrap}) {
                   ForEach(this.colors,(c:string,index:number)=>{
-                    Circle().width(24).height(24).fill(c)
-                      .border({width:this.newColor===c?3:1,color:this.newColor===c?'#243B53':'#D0D5DD'})
-                      .margin(6).onClick(()=>this.newColor=c)
+                    Stack({alignContent:Alignment.Center}) {
+                      Circle().width(24).height(24).fill(c)
+                        .border({width:this.newColor===c?3:1,color:this.newColor===c?'#243B53':'#D0D5DD'})
+                      if(this.newColor===c) {
+                        Text('✓').fontSize(14).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
+                      }
+                    }.width(40).height(40)
+                      .onClick(()=>this.newColor=c)
                   },(c:string)=>c)
                 }
                 Row() {
