@@ -39,8 +39,9 @@ export class ReminderScheduler {
     context: common.UIAbilityContext,
     schedule: ScheduleConfig
   ): Promise<string> {
-    const settings = await ReminderStore.load(context);
     const validIds = schedule.shifts.map((shift: Shift) => shift.id);
+    await ReminderStore.retainShiftIds(context, validIds);
+    const settings = await ReminderStore.load(context);
     const retained: Record<string, ShiftReminderConfig> = {};
     Object.keys(settings.byShift).forEach((id: string) => {
       if (validIds.includes(id)) retained[id] = settings.byShift[id].normalized();
