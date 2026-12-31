@@ -15,12 +15,12 @@ export class ReminderStore {
     try {
       const decoded = JSON.parse(raw) as Object;
       if (decoded === null || typeof decoded !== 'object' || Array.isArray(decoded)) {
-        return settings;
+        throw new Error('提醒配置格式损坏，原始数据已保留');
       }
       parsed = decoded as Record<string, Object>;
     } catch (_) {
-      // Keep the original preference payload untouched; treat malformed data as empty.
-      return settings;
+      // Abort the caller's write path; never replace malformed source data with defaults.
+      throw new Error('提醒配置 JSON 损坏，原始数据已保留');
     }
     Object.keys(parsed).forEach((shiftId: string) => {
       const item = parsed[shiftId];
