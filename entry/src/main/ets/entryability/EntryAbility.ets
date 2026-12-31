@@ -21,8 +21,13 @@ export default class EntryAbility extends UIAbility {
   }
 
   private async refillReminders(): Promise<void> {
+    // Backup restore owns the schedule/reminder snapshot while active.
+    if (ReminderScheduler.isBackupRestoreInProgress()) return;
     try {
       const schedule = await ScheduleStore.load(this.context);
+      // Recheck after the asynchronous read: restore may have started while
+      // the schedule was loading. Its own final reschedule handles the refill.
+      if (ReminderScheduler.isBackupRestoreInProgress()) return;
       await ReminderScheduler.reschedule(this.context, schedule);
     } catch (_) {
       // Keep the stored schedule and reminder ledger intact. The next foreground
