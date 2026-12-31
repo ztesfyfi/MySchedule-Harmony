@@ -247,7 +247,11 @@ struct Index {
       }
       try {
         const oldIds = previousSchedule.shifts.map((shift: Shift) => shift.id);
-        await ReminderStore.replaceAll(this.context, previousReminders, oldIds);
+        const rollbackReminders = new ReminderSettings();
+        Object.keys(previousReminders.byShift).forEach((id: string) => {
+          if (oldIds.includes(id)) rollbackReminders.byShift[id] = previousReminders.byShift[id].normalized();
+        });
+        await ReminderStore.replaceAll(this.context, rollbackReminders, oldIds);
         this.reminderSettings = await ReminderStore.load(this.context);
         rollbackRemindersOk = true;
       } catch (_) {
