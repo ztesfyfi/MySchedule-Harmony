@@ -6,6 +6,16 @@ const STORE = 'shift_reminder_v1';
 const CONFIG_KEY = 'shift_configs_v2';
 
 export class ReminderStore {
+  // Serialize read-modify-write operations. Concurrent edits to different shifts
+  // must not overwrite each other's preferences with stale snapshots.
+  private static writeQueue: Promise<void> = Promise.resolve();
+
+  private static enqueueWrite(operation: () => Promise<void>): Promise<void> {
+    const run = ReminderStore.writeQueue.then(() => operation());
+    ReminderStore.writeQueue = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
   static async load(context: common.UIAbilityContext): Promise<ReminderSettings> {
     const settings = new ReminderSettings();
     const p = await preferences.getPreferences(context, { name: STORE });
@@ -71,22 +81,26 @@ export class ReminderStore {
     if (shiftId.trim().length === 0 || !validShiftIds.includes(shiftId)) {
       throw new Error('班次 ID 无效，提醒设置未保存');
     }
-    const settings = await ReminderStore.load(context);
-    settings.byShift[shiftId] = config.normalized();
-    await ReminderStore.write(context, settings, validShiftIds);
+    return ReminderStore.enqueueWrite(async (): Promise<void> => {
+      const settings = await ReminderStore.load(context);
+      settings.byShift[shiftId] = config.normalized();
+      await ReminderStore.write(context, settings, validShiftIds);
+    });
   }
 
   static async retainShiftIds(
     context: common.UIAbilityContext,
     validShiftIds: string[]
   ): Promise<void> {
-    const settings = await ReminderStore.load(context);
-    const retained: Record<string, ShiftReminderConfig> = {};
-    Object.keys(settings.byShift).forEach((id: string) => {
-      if (validShiftIds.includes(id)) retained[id] = settings.byShift[id].normalized();
+    return ReminderStore.enqueueWrite(async (): Promise<void> => {
+      const settings = await ReminderStore.load(context);
+      const retained: Record<string, ShiftReminderConfig> = {};
+      Object.keys(settings.byShift).forEach((id: string) => {
+        if (validShiftIds.includes(id)) retained[id] = settings.byShift[id].normalized();
+      });
+      settings.byShift = retained;
+      await ReminderStore.write(context, settings, validShiftIds);
     });
-    settings.byShift = retained;
-    await ReminderStore.write(context, settings, validShiftIds);
   }
 
   static async replaceAll(
@@ -94,21 +108,23 @@ export class ReminderStore {
     settings: ReminderSettings,
     validShiftIds: string[]
   ): Promise<void> {
-    const allowed = new Set<string>(validShiftIds);
-    const safe: Record<string, ShiftReminderConfig> = {};
-    Object.keys(settings.byShift).forEach((id: string) => {
-      if (id.trim().length === 0 || !allowed.has(id)) {
-        throw new Error('备份包含无效班次提醒 ID，未写入提醒配置');
-      }
-      const config = settings.byShift[id];
-      if (config === null || typeof config !== 'object') {
-        throw new Error('备份包含无效提醒配置，未写入提醒配置');
-      }
-      safe[id] = config.normalized();
+    return ReminderStore.enqueueWrite(async (): Promise<void> => {
+      const allowed = new Set<string>(validShiftIds);
+      const safe: Record<string, ShiftReminderConfig> = {};
+      Object.keys(settings.byShift).forEach((id: string) => {
+        if (id.trim().length === 0 || !allowed.has(id)) {
+          throw new Error('备份包含无效班次提醒 ID，未写入提醒配置');
+        }
+        const config = settings.byShift[id];
+        if (config === null || typeof config !== 'object') {
+          throw new Error('备份包含无效提醒配置，未写入提醒配置');
+        }
+        safe[id] = config.normalized();
+      });
+      const p = await preferences.getPreferences(context, { name: STORE });
+      await p.put(CONFIG_KEY, JSON.stringify(safe));
+      await p.flush();
     });
-    const p = await preferences.getPreferences(context, { name: STORE });
-    await p.put(CONFIG_KEY, JSON.stringify(safe));
-    await p.flush();
   }
 
   private static async write(
