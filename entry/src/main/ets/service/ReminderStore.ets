@@ -10,22 +10,32 @@ export class ReminderStore {
     const settings = new ReminderSettings();
     const p = await preferences.getPreferences(context, { name: STORE });
     const raw = await p.get(CONFIG_KEY, '{}');
-    if (typeof raw !== 'string' || raw.length === 0) return settings;
+    if (typeof raw !== 'string' || raw.length === 0) {
+      throw new Error('提醒配置存储类型异常，原始数据已保留');
+    }
     let parsed: Record<string, Object>;
     try {
       const decoded = JSON.parse(raw) as Object;
       if (decoded === null || typeof decoded !== 'object' || Array.isArray(decoded)) {
-        throw new Error('提醒配置格式损坏，原始数据已保留');
+        throw new Error('invalid reminder object');
       }
       parsed = decoded as Record<string, Object>;
     } catch (_) {
-      // Abort the caller's write path; never replace malformed source data with defaults.
-      throw new Error('提醒配置 JSON 损坏，原始数据已保留');
+      throw new Error('提醒配置 JSON/结构损坏，原始数据已保留');
     }
     Object.keys(parsed).forEach((shiftId: string) => {
+      if (shiftId.trim().length === 0) throw new Error('提醒配置包含空班次 ID，原始数据已保留');
       const item = parsed[shiftId];
-      if (item === null || typeof item !== 'object' || Array.isArray(item)) return;
+      if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+        throw new Error('班次提醒配置结构异常，原始数据已保留：' + shiftId);
+      }
       const values = item as Record<string, Object>;
+      const booleanKeys: string[] = ['startEnabled', 'endEnabled', 'soundEnabled', 'vibrationEnabled'];
+      booleanKeys.forEach((key: string) => {
+        if (values[key] !== undefined && typeof values[key] !== 'boolean') {
+          throw new Error('提醒开关类型异常，原始数据已保留：' + shiftId);
+        }
+      });
       const config = new ShiftReminderConfig();
       config.startEnabled = values['startEnabled'] === true;
       config.endEnabled = values['endEnabled'] === true;
@@ -39,8 +49,17 @@ export class ReminderStore {
   }
 
   private static readMinutes(value: Object): number[] {
-    if (!Array.isArray(value)) return [];
-    return ReminderModelMinutes(value as number[]);
+    if (value === undefined) return [];
+    if (!Array.isArray(value)) throw new Error('提醒提前时间列表格式异常，原始数据已保留');
+    const values = value as Object[];
+    const result: number[] = [];
+    values.forEach((item: Object) => {
+      if (typeof item !== 'number' || !Number.isInteger(item) || item < 0 || item > 1440) {
+        throw new Error('提醒提前分钟数无效，原始数据已保留');
+      }
+      result.push(item as number);
+    });
+    return ReminderModelMinutes(result);
   }
 
   static async save(
@@ -68,6 +87,28 @@ export class ReminderStore {
     });
     settings.byShift = retained;
     await ReminderStore.write(context, settings, validShiftIds);
+  }
+
+  static async replaceAll(
+    context: common.UIAbilityContext,
+    settings: ReminderSettings,
+    validShiftIds: string[]
+  ): Promise<void> {
+    const allowed = new Set<string>(validShiftIds);
+    const safe: Record<string, ShiftReminderConfig> = {};
+    Object.keys(settings.byShift).forEach((id: string) => {
+      if (id.trim().length === 0 || !allowed.has(id)) {
+        throw new Error('备份包含无效班次提醒 ID，未写入提醒配置');
+      }
+      const config = settings.byShift[id];
+      if (config === null || typeof config !== 'object') {
+        throw new Error('备份包含无效提醒配置，未写入提醒配置');
+      }
+      safe[id] = config.normalized();
+    });
+    const p = await preferences.getPreferences(context, { name: STORE });
+    await p.put(CONFIG_KEY, JSON.stringify(safe));
+    await p.flush();
   }
 
   private static async write(
