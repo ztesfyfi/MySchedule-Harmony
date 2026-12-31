@@ -63,23 +63,22 @@ export class ReminderAgentService {
     let ids: Record<string, number> = {};
     try {
       if (typeof raw !== 'string' || raw.length === 0) {
-        ids = {};
-      } else {
-        const parsed = JSON.parse(raw) as Record<string, number>;
-        if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          throw new Error('invalid reminder ID index shape');
+        throw new Error('invalid reminder ID index storage type or empty payload');
+      }
+      const parsed = JSON.parse(raw) as Record<string, number>;
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('invalid reminder ID index shape');
+      }
+      const usedIds = new Set<number>();
+      const keys = Object.keys(parsed);
+      for (const key of keys) {
+        const value = parsed[key];
+        if (key.length === 0 || typeof value !== 'number' ||
+          !Number.isInteger(value) || value <= 0 || usedIds.has(value)) {
+          throw new Error('invalid or duplicated reminder ID');
         }
-        const usedIds = new Set<number>();
-        const keys = Object.keys(parsed);
-        for (const key of keys) {
-          const value = parsed[key];
-          if (key.length === 0 || typeof value !== 'number' ||
-            !Number.isInteger(value) || value <= 0 || usedIds.has(value)) {
-            throw new Error('invalid or duplicated reminder ID');
-          }
-          usedIds.add(value);
-          ids[key] = value;
-        }
+        usedIds.add(value);
+        ids[key] = value;
       }
     } catch (_) {
       // Fail closed: losing this index could orphan live system reminders.
