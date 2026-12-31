@@ -278,7 +278,7 @@ struct Index {
       this.durationText = savedSchedule.cycleDaysLimit.toString();
       this.reminderSettings = await ReminderStore.load(this.context);
       try {
-        this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+        this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config, true);
       } catch (error) {
         this.reminderStatus = '配置已恢复，但系统后台提醒同步失败：' + String(error);
       }
