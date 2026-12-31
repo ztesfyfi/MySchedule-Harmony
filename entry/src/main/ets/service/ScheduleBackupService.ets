@@ -69,7 +69,8 @@ export class ScheduleBackupService {
     });
     schedule.shifts = shifts;
     schedule.cycleShiftIds = data['cycle'] as string[];
-    if (!Array.isArray(data['overrides']) && (data['overrides'] === null || typeof data['overrides'] !== 'object')) {
+    if (data['overrides'] !== undefined && data['overrides'] !== null &&
+      (typeof data['overrides'] !== 'object' || Array.isArray(data['overrides']))) {
       throw new Error('备份单日调整结构异常');
     }
     const overrides: DayOverride[] = [];
