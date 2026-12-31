@@ -27,7 +27,32 @@ struct Index {
   @State private scheduleReadOnlyWarning: string = '';
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
   private weekdays: string[] = ['日','一','二','三','四','五','六'];
-  private colors: string[] = ['#4F8EF7','#8B72D9','#39A987','#F29D49','#E56B8A','#26A6A1','#64748B','#D6A62C'];
+  private colors: string[] = this.createPalette();
+
+  private createPalette(): string[] {
+    const colors: string[] = [];
+    for (let index = 0; index < 128; index++) {
+      const hue = index * 360 / 128;
+      const saturation = 0.78;
+      const value = 0.92;
+      const chroma = value * saturation;
+      const x = chroma * (1 - Math.abs((hue / 60) % 2 - 1));
+      const match = value - chroma;
+      let red = 0;
+      let green = 0;
+      let blue = 0;
+      if (hue < 60) { red = chroma; green = x; }
+      else if (hue < 120) { red = x; green = chroma; }
+      else if (hue < 180) { green = chroma; blue = x; }
+      else if (hue < 240) { green = x; blue = chroma; }
+      else if (hue < 300) { red = x; blue = chroma; }
+      else { red = chroma; blue = x; }
+      const toHex = (channel: number): string =>
+        Math.round((channel + match) * 255).toString(16).padStart(2, '0').toUpperCase();
+      colors.push('#' + toHex(red) + toHex(green) + toHex(blue));
+    }
+    return colors;
+  }
 
   aboutToAppear(): void { this.initialize(); }
   private async initialize(): Promise<void> {
@@ -431,12 +456,12 @@ struct Index {
                   Text('结束时间').fontSize(12).fontColor('#667085')
                   TextInput({text:this.newEnd}).width(100).onChange((v:string)=>this.newEnd=v)
                 }
-                Text('选择颜色').fontSize(12).fontColor('#667085')
+                Text('选择颜色（128 色） · 当前 '+this.newColor).fontSize(12).fontColor('#667085')
                 Flex({wrap:FlexWrap.Wrap}) {
-                  ForEach(this.colors,(c:string)=>{
-                    Circle().width(28).height(28).fill(c)
-                      .border({width:this.newColor===c?3:0,color:'#243B53'})
-                      .margin(4).onClick(()=>this.newColor=c)
+                  ForEach(this.colors,(c:string,index:number)=>{
+                    Circle().width(24).height(24).fill(c)
+                      .border({width:this.newColor===c?3:1,color:this.newColor===c?'#243B53':'#D0D5DD'})
+                      .margin(6).onClick(()=>this.newColor=c)
                   },(c:string)=>c)
                 }
                 Row() {
