@@ -66,10 +66,19 @@ struct Index {
   aboutToAppear(): void { this.initialize(); }
   private async initialize(): Promise<void> {
     await this.restore();
-    this.reminderSettings = await ReminderStore.load(this.context);
+    try {
+      this.reminderSettings = await ReminderStore.load(this.context);
+    } catch (error) {
+      this.reminderStatus = '提醒配置读取失败，已保留原数据：' + String(error);
+    }
     this.notificationGranted = await ReminderScheduler.notificationEnabled();
     if (this.scheduleReadOnlyWarning.length === 0) {
-      this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+      try {
+        this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+        this.reminderSettings = await ReminderStore.load(this.context);
+      } catch (error) {
+        this.reminderStatus = '提醒初始化失败，排班数据未受影响：' + String(error);
+      }
     }
     this.lunarDates = await HkoLunarCalendar.load(this.context);
     this.lunarDates = await HkoLunarCalendar.fetchMonth(this.context, this.month, this.lunarDates);
@@ -187,8 +196,12 @@ struct Index {
       return;
     }
     await ScheduleStore.save(this.context,this.config);
-    this.reminderStatus = await ReminderScheduler.reschedule(this.context,this.config);
-    this.reminderSettings = await ReminderStore.load(this.context);
+    try {
+      this.reminderStatus = await ReminderScheduler.reschedule(this.context,this.config);
+      this.reminderSettings = await ReminderStore.load(this.context);
+    } catch (error) {
+      this.reminderStatus = '排班已保存，但提醒更新失败：' + String(error);
+    }
   }
   private cloneConfig(): ScheduleConfig {
     const c=new ScheduleConfig();
