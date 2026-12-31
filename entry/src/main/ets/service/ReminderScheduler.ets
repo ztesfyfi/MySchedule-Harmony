@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { notificationManager } from '@kit.NotificationKit';
 import { reminderAgentManager } from '@kit.BackgroundTasksKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { ScheduleConfig, ScheduleDate, Shift } from '../model/ScheduleModel';
 import { ReminderSettings, ShiftReminderConfig } from '../model/ReminderModel';
 import { ReminderStore } from './ReminderStore';
@@ -188,9 +189,15 @@ export class ReminderScheduler {
     for (const id of ids) {
       try {
         await reminderAgentManager.cancelReminder(id);
-      } catch (_) {
-        // Keep failed IDs so a later refresh can retry instead of losing track
-        // and publishing duplicates over reminders that may still be active.
+      } catch (error) {
+        const businessError = error as BusinessError;
+        if (businessError.code === 1700003) {
+          // The reminder has already expired or was removed by the system.
+          // It no longer consumes capacity and must not block the refill cycle.
+          continue;
+        }
+        // Keep genuinely failed IDs so a later refresh can retry instead of
+        // publishing duplicates over reminders that may still be active.
         failedIds.push(id);
       }
     }
