@@ -235,6 +235,14 @@ struct Index {
     return this.lunarDates[key] ?? '';
   }
   private async replaceSelectedShift(id: string): Promise<void> {
+    if (!ScheduleDate.isWithinCycle(this.selected, this.config)) {
+      promptAction.showToast({ message: '所选日期不在有效排班周期内，无法调整班次' });
+      return;
+    }
+    if (!this.config.shifts.some((shift: Shift) => shift.id === id)) {
+      promptAction.showToast({ message: '所选班次不存在，请刷新后重试' });
+      return;
+    }
     const key=this.selectedKey();
     const found=this.config.overrides.find((o: DayOverride)=>o.dateKey===key);
     if(found) found.shiftId=id;
@@ -246,6 +254,10 @@ struct Index {
     promptAction.showToast({message:key+' 已单独调整为 '+name});
   }
   private async nextShift(): Promise<void> {
+    if (!ScheduleDate.isWithinCycle(this.selected, this.config)) {
+      promptAction.showToast({ message: '所选日期不在有效排班周期内，无法调整班次' });
+      return;
+    }
     const current=this.shift(this.selected);
     const idx=this.config.shifts.findIndex((s: Shift)=>s.id===current.id);
     const next=this.config.shifts[(idx+1)%this.config.shifts.length];
