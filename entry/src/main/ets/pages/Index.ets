@@ -200,7 +200,7 @@ struct Index {
     }
     const hasStart = this.newStart.trim().length > 0;
     const hasEnd = this.newEnd.trim().length > 0;
-    const validTime = (value: string): boolean => /^([01]\\d|2[0-3]):[0-5]\\d$/.test(value);
+    const validTime = (value: string): boolean => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
     if (hasStart !== hasEnd || (hasStart && (!validTime(this.newStart) || !validTime(this.newEnd)))) {
       promptAction.showToast({message:'请填写有效的开始和结束时间'});
       return;
