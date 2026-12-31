@@ -49,7 +49,7 @@ export class ScheduleStore {
     obj.shifts.forEach((shift: Shift) => {
       if (shift === null || typeof shift !== 'object' || typeof shift.id !== 'string' ||
         shift.id.length === 0 || seenIds.has(shift.id) || typeof shift.name !== 'string' ||
-        shift.name.trim().length === 0 || shift.name.length > 20 || ',' in shift.name ||
+        shift.name.trim().length === 0 || shift.name.length > 20 || shift.name.includes(',') ||
         shift.name.includes('\n') || seenNames.has(shift.name) || typeof shift.startTime !== 'string' ||
         typeof shift.endTime !== 'string' ||
         !ScheduleStore.isValidShiftTimePair(shift.startTime, shift.endTime) ||
@@ -110,7 +110,7 @@ export class ScheduleStore {
     c.shifts.forEach((shift: Shift) => {
       if (shift === null || typeof shift !== 'object' || typeof shift.id !== 'string' ||
         shift.id.length === 0 || seenIds.has(shift.id) || typeof shift.name !== 'string' ||
-        shift.name.trim().length === 0 || shift.name.length > 20 || ',' in shift.name ||
+        shift.name.trim().length === 0 || shift.name.length > 20 || shift.name.includes(',') ||
         shift.name.includes('\n') || seenNames.has(shift.name) || typeof shift.startTime !== 'string' ||
         typeof shift.endTime !== 'string' ||
         !ScheduleStore.isValidShiftTimePair(shift.startTime, shift.endTime) ||
