@@ -154,6 +154,7 @@ struct Index {
     this.showReminderEditor = true;
   }
   private async commitReminderMinute(): Promise<void> {
+    if (this.isRestoringBackup) return;
     if (!/^\d{1,4}$/.test(this.reminderMinutesText)) {
       promptAction.showToast({ message: '请填写 0–1440 的提前分钟数' });
       return;
@@ -182,6 +183,7 @@ struct Index {
     await this.saveShiftReminder(this.reminderEditShiftId, normalized);
   }
   private async removeReminderMinute(shiftId: string, isStart: boolean, index: number): Promise<void> {
+    if (this.isRestoringBackup) return;
     const current = this.reminderSettings.forShift(shiftId);
     const updated = new ShiftReminderConfig();
     updated.startEnabled = current.startEnabled;
@@ -195,6 +197,7 @@ struct Index {
     await this.saveShiftReminder(shiftId, updated.normalized());
   }
   private async toggleReminder(shiftId: string, isStart: boolean): Promise<void> {
+    if (this.isRestoringBackup) return;
     const current = this.reminderSettings.forShift(shiftId);
     const updated = new ShiftReminderConfig();
     updated.startEnabled = isStart ? !current.startEnabled : current.startEnabled;
@@ -227,6 +230,7 @@ struct Index {
   }
 
   private async restoreBackup(): Promise<void> {
+    if (this.isRestoringBackup) return;
     if (this.scheduleReadOnlyWarning.length > 0) {
       this.backupMessage = '当前排班处于只读保护，不能恢复覆盖原数据。';
       return;
@@ -438,11 +442,13 @@ struct Index {
     return n;
   }
   private async addCycleShift(id: string): Promise<void> {
+    if (this.isRestoringBackup) return;
     this.config.cycleShiftIds.push(id);
     this.config=this.cloneConfig();
     await this.save();
   }
   private async removeCycleShift(index: number): Promise<void> {
+    if (this.isRestoringBackup) return;
     if(this.config.cycleShiftIds.length<=1) {
       promptAction.showToast({message:'循环至少需要一个班次'});
       return;
@@ -452,6 +458,7 @@ struct Index {
     await this.save();
   }
   private async updateDuration(value: string): Promise<void> {
+    if (this.isRestoringBackup) return;
     this.durationText=value;
     const n=parseInt(value);
     if(!Number.isNaN(n) && n>0 && n<=36500) {
@@ -461,6 +468,7 @@ struct Index {
     }
   }
   private beginEditShift(s: Shift): void {
+    if (this.isRestoringBackup) return;
     this.shiftEditorError='';
     this.editingShiftId=s.id;
     this.newShiftName=s.name;
@@ -470,6 +478,7 @@ struct Index {
     this.showShiftEditor=true;
   }
   private async addShift(): Promise<void> {
+    if (this.isRestoringBackup) return;
     const name=this.newShiftName.trim();
     if(name.length===0) {
       promptAction.showToast({message:'请填写班次名称'});
@@ -525,6 +534,7 @@ struct Index {
   }
 
   private async confirmRemoveShift(id: string): Promise<void> {
+    if (this.isRestoringBackup) return;
     const target = this.config.shifts.find((shift: Shift) => shift.id === id);
     const others = this.config.shifts.filter((shift: Shift) => shift.id !== id);
     if (!target || others.length === 0) {
