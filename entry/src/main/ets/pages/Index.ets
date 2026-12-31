@@ -38,6 +38,7 @@ struct Index {
   @State private reminderStatus: string = '尚未启用系统后台提醒。';
   private reminderSyncRunning: boolean = false;
   private reminderSyncPending: boolean = false;
+  private reminderSyncPromise: Promise<boolean> | null = null;
   private reminderEnablePending: boolean = false;
   private displaySaveQueue: Promise<void> = Promise.resolve();
   @State private touchStartX: number = 0;
@@ -291,30 +292,40 @@ struct Index {
       promptAction.showToast({ message: '排班已保存，但系统提醒尚未完成同步；请刷新提醒状态重试。' });
     }
   }
-  private async refreshReminderQueue(): Promise<boolean> {
+  private refreshReminderQueue(): Promise<boolean> {
     if (this.reminderSyncRunning) {
       this.reminderSyncPending = true;
-      return false;
+      // Share the in-flight result with callers (notably backup restore) so a
+      // queued follow-up sync is not incorrectly reported as an immediate failure.
+      return this.reminderSyncPromise ?? Promise.resolve(false);
     }
     this.reminderSyncRunning = true;
+    this.reminderSyncPromise = this.runReminderSyncQueue();
+    return this.reminderSyncPromise;
+  }
+  private async runReminderSyncQueue(): Promise<boolean> {
     let synchronized = true;
-    do {
-      this.reminderSyncPending = false;
-      try {
-        const result = this.reminderEnablePending
-          ? await ReminderAgentService.requestEnableAndSync(this.context,this.config)
-          : await ReminderAgentService.syncIfEnabled(this.context,this.config);
-        this.reminderEnablePending = false;
-        if (!result.success) synchronized = false;
-        if (result.message !== '尚未启用系统后台提醒。') this.reminderStatus = result.message;
-      } catch (_) {
-        this.reminderEnablePending = false;
-        synchronized = false;
-        this.reminderStatus = '系统提醒同步失败，请稍后重试。';
-      }
-    } while (this.reminderSyncPending);
-    this.reminderSyncRunning = false;
-    return synchronized;
+    try {
+      do {
+        this.reminderSyncPending = false;
+        try {
+          const result = this.reminderEnablePending
+            ? await ReminderAgentService.requestEnableAndSync(this.context,this.config)
+            : await ReminderAgentService.syncIfEnabled(this.context,this.config);
+          this.reminderEnablePending = false;
+          if (!result.success) synchronized = false;
+          if (result.message !== '尚未启用系统后台提醒。') this.reminderStatus = result.message;
+        } catch (_) {
+          this.reminderEnablePending = false;
+          synchronized = false;
+          this.reminderStatus = '系统提醒同步失败，请稍后重试。';
+        }
+      } while (this.reminderSyncPending);
+      return synchronized;
+    } finally {
+      this.reminderSyncRunning = false;
+      this.reminderSyncPromise = null;
+    }
   }
   private async enableBackgroundReminders(): Promise<void> {
     this.reminderEnablePending = true;
