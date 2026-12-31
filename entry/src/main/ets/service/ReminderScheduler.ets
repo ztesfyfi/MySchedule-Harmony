@@ -36,6 +36,9 @@ export class ReminderScheduler {
     context: common.UIAbilityContext,
     schedule: ScheduleConfig
   ): Promise<string> {
+    // Validate the published-reminder ledger before mutating reminder settings.
+    // If it is damaged, fail closed without pruning otherwise recoverable settings.
+    const trackedIds = await ReminderScheduler.readPublishedIds(context);
     const validIds = schedule.shifts.map((shift: Shift) => shift.id);
     await ReminderStore.retainShiftIds(context, validIds);
     const settings = await ReminderStore.load(context);
@@ -72,7 +75,7 @@ export class ReminderScheduler {
       plan.key + '@' + plan.triggerAt.getTime().toString()).join(';');
     const p = await preferences.getPreferences(context, { name: STATE_STORE });
     const oldSignature = await p.get(SIGNATURE_KEY, '');
-    const oldIds = await ReminderScheduler.readPublishedIds(context);
+    const oldIds = trackedIds;
     if (oldSignature === signature && oldIds.length === selected.length) {
       return '已有 ' + oldIds.length.toString() + ' 条后台提醒处于安排状态';
     }
@@ -124,7 +127,29 @@ export class ReminderScheduler {
         await p.flush();
       } catch (error) {
         const message = String(error);
-        return '已安排 ' + published.toString() + ' 条提醒，其余发布失败：' + message +
+        const rollbackFailedIds: number[] = [];
+        for (const publishedId of ids) {
+          try {
+            await reminderAgentManager.cancelReminder(publishedId);
+          } catch (_) {
+            rollbackFailedIds.push(publishedId);
+          }
+        }
+        // Keep only reminders that could not be cancelled. Never clear the ledger
+        // when cancellation or persistence is uncertain.
+        try {
+          await p.put(IDS_KEY, JSON.stringify(rollbackFailedIds));
+          await p.put(SIGNATURE_KEY, '');
+          await p.flush();
+        } catch (ledgerError) {
+          return '提醒发布失败，已尝试撤销本轮已发布提醒；但提醒记录写入也失败。系统中可能仍有提醒未撤销，请稍后刷新并检查系统提醒。发布错误：' +
+            message + '；记录错误：' + String(ledgerError);
+        }
+        if (rollbackFailedIds.length > 0) {
+          return '提醒发布失败，已撤销部分提醒，但仍有 ' + rollbackFailedIds.length.toString() +
+            ' 条未能撤销；已保留其 ID 供下次重试。发布错误：' + message;
+        }
+        return '提醒发布失败，已撤销本轮已发布的提醒，可稍后重试：' + message +
           '。请确认系统通知授权及后台代理提醒能力已开放。';
       }
     }
