@@ -570,8 +570,15 @@ struct Index {
       if (scheduleRollbackOk && reminderRollbackOk) {
         try {
           this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+          const reminderRestoreIncomplete =
+            this.reminderStatus.includes('未能取消') ||
+            this.reminderStatus.includes('发布失败') ||
+            this.reminderStatus.includes('已暂停重新排程') ||
+            this.reminderStatus.includes('记录写入也失败');
           promptAction.showToast({
-            message: '删除失败，班次与提醒配置已回滚。' + this.reminderStatus
+            message: reminderRestoreIncomplete
+              ? '排班和提醒配置已回滚，但系统提醒未能完整恢复：' + this.reminderStatus
+              : '删除失败，班次与提醒配置已回滚。' + this.reminderStatus
           });
         } catch (rollbackError) {
           promptAction.showToast({
