@@ -418,6 +418,7 @@ struct Index {
     }
   }
   private beginEditShift(s: Shift): void {
+    this.shiftEditorError='';
     this.editingShiftId=s.id;
     this.newShiftName=s.name;
     this.newStart=s.startTime;
@@ -529,8 +530,13 @@ struct Index {
       this.durationText = this.config.cycleDaysLimit.toString();
       try {
         this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+        if (this.reminderStatus.includes('未能取消') ||
+          this.reminderStatus.includes('发布失败') ||
+          this.reminderStatus.includes('已暂停重新排程')) {
+          throw new Error(this.reminderStatus);
+        }
       } catch (error) {
-        throw new Error('班次和提醒配置已写入，但系统提醒重排失败：' + String(error));
+        throw new Error('系统提醒未能完整切换到新排班：' + String(error));
       }
       promptAction.showToast({
         message: '班次已删除，相关循环和单日调整已转到「' + remainingShifts[0].name +
@@ -750,7 +756,7 @@ struct Index {
               Blank()
               Button('＋ 添加班次').backgroundColor('#3478F6').fontColor('#FFFFFF')
                 .onClick(()=>{
-                  this.editingShiftId=''; this.newShiftName='';
+                  this.shiftEditorError=''; this.editingShiftId=''; this.newShiftName='';
                   this.newStart='08:00'; this.newEnd='20:00'; this.newColor=this.colors[0];
                   this.showShiftEditor=true;
                 })
