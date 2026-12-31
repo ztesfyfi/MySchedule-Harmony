@@ -54,8 +54,14 @@ export class ReminderScheduler {
 
   static reschedule(
     context: common.UIAbilityContext,
-    schedule: ScheduleConfig
+    schedule: ScheduleConfig,
+    allowDuringBackupRestore: boolean = false
   ): Promise<string> {
+    // Only the restore transaction itself may schedule while it owns the
+    // backup barrier. Other callers must not publish a mixed old/new snapshot.
+    if (ReminderScheduler.backupRestoreInProgress && !allowDuringBackupRestore) {
+      return Promise.resolve('备份恢复中，已暂缓系统提醒同步');
+    }
     // Snapshot mutable UI state before waiting in the queue. A later edit must
     // not change the schedule that this invocation was asked to publish.
     const snapshot = new ScheduleConfig();
