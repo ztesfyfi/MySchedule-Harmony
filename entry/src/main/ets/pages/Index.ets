@@ -420,7 +420,8 @@ struct Index {
       promptAction.showToast({ message: '所选日期不在有效排班周期内，无法调整班次' });
       return;
     }
-    if (!this.config.shifts.some((shift: Shift) => shift.id === id)) {
+    if (id !== ScheduleDate.UNASSIGNED_SHIFT_ID &&
+      !this.config.shifts.some((shift: Shift) => shift.id === id)) {
       promptAction.showToast({ message: '所选班次不存在，请刷新后重试' });
       return;
     }
@@ -431,8 +432,28 @@ struct Index {
     this.config=this.cloneConfig();
     await this.save();
     this.showDayShiftPicker=false;
-    const name=this.config.shifts.find((s:Shift)=>s.id===id)?.name??'班次';
+    const name=id===ScheduleDate.UNASSIGNED_SHIFT_ID
+      ? '未排班' : (this.config.shifts.find((s:Shift)=>s.id===id)?.name??'班次');
     promptAction.showToast({message:key+' 已单独调整为 '+name});
+  }
+  private async restoreSelectedCycle(): Promise<void> {
+    if (this.isRestoringBackup) return;
+    if (!ScheduleDate.isWithinCycle(this.selected, this.config)) {
+      promptAction.showToast({ message: '所选日期不在有效排班周期内，无法调整班次' });
+      return;
+    }
+    const key = this.selectedKey();
+    const before = this.config.overrides.length;
+    this.config.overrides = this.config.overrides.filter((item: DayOverride) => item.dateKey !== key);
+    if (this.config.overrides.length === before) {
+      promptAction.showToast({ message: '当天已按循环班表自动排班' });
+      this.showDayShiftPicker = false;
+      return;
+    }
+    this.config = this.cloneConfig();
+    await this.save();
+    this.showDayShiftPicker = false;
+    promptAction.showToast({ message: key + ' 已恢复循环自动排班' });
   }
   private async nextShift(): Promise<void> {
     if (this.isRestoringBackup) return;
@@ -1157,6 +1178,15 @@ struct Index {
             }.width('100%').padding(8).backgroundColor('#F5F7FA').borderRadius(8)
               .onClick(()=>this.replaceSelectedShift(s.id))
           },(s:Shift)=>s.id)
+          Row({space:10}) {
+            Column().width(5).height(28).backgroundColor('#B8C0CC').borderRadius(3)
+            Text('未排班').fontSize(14).fontColor('#344054')
+            Blank()
+            if(this.shift(this.selected).id===ScheduleDate.UNASSIGNED_SHIFT_ID) Text('当前').fontSize(11).fontColor('#3478F6')
+          }.width('100%').padding(8).backgroundColor('#F5F7FA').borderRadius(8)
+            .onClick(()=>this.replaceSelectedShift(ScheduleDate.UNASSIGNED_SHIFT_ID))
+          Button('恢复循环自动排班').width('100%').backgroundColor('#EDF2FA').fontColor('#344054')
+            .onClick(()=>this.restoreSelectedCycle())
           Button('取消').width('100%').backgroundColor('#EDF2FA').fontColor('#344054')
             .onClick(()=>this.showDayShiftPicker=false)
         }.padding(18).width('86%').backgroundColor('#FFFFFF').borderRadius(16)
