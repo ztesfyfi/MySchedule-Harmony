@@ -109,7 +109,7 @@ struct Index {
     this.showReminderEditor = true;
   }
   private async commitReminderMinute(): Promise<void> {
-    if (!/^\\d{1,4}$/.test(this.reminderMinutesText)) {
+    if (!/^\d{1,4}$/.test(this.reminderMinutesText)) {
       promptAction.showToast({ message: '请填写 0–1440 的提前分钟数' });
       return;
     }
