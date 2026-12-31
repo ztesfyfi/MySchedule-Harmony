@@ -162,6 +162,18 @@ export class ReminderAgentService {
       }
     }
 
+    // Stale cancellations may have freed quota; recount immediately before
+    // publishing so the cap reflects the system's current state.
+    try {
+      const validReminders = await reminderAgentManager.getValidReminders();
+      if (!Array.isArray(validReminders)) throw new Error('invalid system reminder list');
+      validReminderCount = validReminders.length;
+    } catch (_) {
+      result.success = false;
+      result.message = '旧提醒清理后无法读取系统有效提醒数量，已暂停发布，请稍后重试。';
+      return result;
+    }
+
     let availableSlots = Math.max(0, 30 - validReminderCount);
     for (const item of planned) {
       if (Number.isInteger(ids[item.key]) && ids[item.key] > 0) {
