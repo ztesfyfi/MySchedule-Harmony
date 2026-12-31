@@ -286,7 +286,10 @@ struct Index {
   }
   private async save(): Promise<void> {
     await ScheduleStore.save(this.context,this.config);
-    this.refreshReminderQueue();
+    const remindersSynced = await this.refreshReminderQueue();
+    if (!remindersSynced) {
+      promptAction.showToast({ message: '排班已保存，但系统提醒尚未完成同步；请刷新提醒状态重试。' });
+    }
   }
   private async refreshReminderQueue(): Promise<boolean> {
     if (this.reminderSyncRunning) {
