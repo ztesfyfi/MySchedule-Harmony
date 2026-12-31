@@ -72,7 +72,8 @@ export class ScheduleStore {
     obj.overrides = obj.overrides.filter((item: DayOverride) => {
       if (item === null || typeof item !== 'object' ||
         typeof item.dateKey !== 'string' || !ScheduleDate.isValidKey(item.dateKey) ||
-        typeof item.shiftId !== 'string' || !validIds.has(item.shiftId)) return false;
+        typeof item.shiftId !== 'string' ||
+        (item.shiftId !== ScheduleDate.UNASSIGNED_SHIFT_ID && !validIds.has(item.shiftId))) return false;
       const offset = ScheduleDate.distance(anchor, new Date(item.dateKey + 'T00:00:00'));
       return offset >= 0 && offset < obj.cycleDaysLimit;
     });
@@ -114,7 +115,8 @@ export class ScheduleStore {
       if (item === null || typeof item !== 'object' ||
         typeof item.dateKey !== 'string' || !ScheduleDate.isValidKey(item.dateKey) ||
         typeof item.shiftId !== 'string' ||
-        !c.shifts.some((shift: Shift) => shift.id === item.shiftId)) return false;
+        (item.shiftId !== ScheduleDate.UNASSIGNED_SHIFT_ID &&
+          !c.shifts.some((shift: Shift) => shift.id === item.shiftId))) return false;
       const offset = ScheduleDate.distance(anchor, new Date(item.dateKey + 'T00:00:00'));
       return offset >= 0 && offset < c.cycleDaysLimit;
     });
