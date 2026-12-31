@@ -6,6 +6,7 @@ import { HkoLunarCalendar } from '../service/HkoLunarCalendar';
 import { ReminderSettings, ShiftReminderConfig } from '../model/ReminderModel';
 import { ReminderStore } from '../service/ReminderStore';
 import { ReminderScheduler } from '../service/ReminderScheduler';
+import { ScheduleBackupService, ScheduleBackupData } from '../service/ScheduleBackupService';
 
 @Entry
 @Component
@@ -34,6 +35,8 @@ struct Index {
   @State private reminderEditStart: boolean = true;
   @State private reminderEditIndex: number = -1;
   @State private reminderMinutesText: string = '';
+  @State private backupText: string = '';
+  @State private backupMessage: string = '';
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
   private weekdays: string[] = ['日','一','二','三','四','五','六'];
   private colors: string[] = this.createPalette();
@@ -185,6 +188,87 @@ struct Index {
     this.month = new Date(this.month.getFullYear(), this.month.getMonth() + offset, 1);
     this.lunarDates = await HkoLunarCalendar.fetchMonth(this.context, this.month, this.lunarDates);
   }
+  private async createBackup(): Promise<void> {
+    try {
+      const settings = await ReminderStore.load(this.context);
+      this.backupText = ScheduleBackupService.encode(this.config, settings);
+      this.backupMessage = '备份已生成，包含排班、循环、单日调整和每班次提醒配置；不包含系统提醒 ID 与设备授权状态。';
+    } catch (error) {
+      this.backupMessage = '读取提醒配置失败，未生成不完整备份：' + String(error);
+    }
+  }
+
+  private async restoreBackup(): Promise<void> {
+    if (this.scheduleReadOnlyWarning.length > 0) {
+      this.backupMessage = '当前排班处于只读保护，不能恢复覆盖原数据。';
+      return;
+    }
+    let decoded: ScheduleBackupData;
+    try {
+      decoded = ScheduleBackupService.decode(this.backupText);
+    } catch (error) {
+      this.backupMessage = '备份校验失败，原数据未更改：' + String(error);
+      return;
+    }
+    let previousSchedule: ScheduleConfig;
+    let previousReminders: ReminderSettings;
+    try {
+      previousSchedule = this.cloneConfig();
+      previousReminders = await ReminderStore.load(this.context);
+    } catch (error) {
+      this.backupMessage = '读取当前数据失败，已取消恢复：' + String(error);
+      return;
+    }
+    try {
+      await ScheduleStore.save(this.context, decoded.schedule);
+      const savedSchedule = await ScheduleStore.load(this.context);
+      const validIds = savedSchedule.shifts.map((shift: Shift) => shift.id);
+      await ReminderStore.replaceAll(this.context, decoded.reminders, validIds);
+      this.config = savedSchedule;
+      this.durationText = savedSchedule.cycleDaysLimit.toString();
+      this.reminderSettings = await ReminderStore.load(this.context);
+      try {
+        this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+      } catch (error) {
+        this.reminderStatus = '配置已恢复，但系统后台提醒同步失败：' + String(error);
+      }
+      this.backupMessage = '排班与提醒配置恢复成功。' + this.reminderStatus;
+      promptAction.showToast({ message: '备份恢复完成' });
+    } catch (error) {
+      let rollbackScheduleOk = false;
+      let rollbackRemindersOk = false;
+      try {
+        await ScheduleStore.save(this.context, previousSchedule);
+        this.config = await ScheduleStore.load(this.context);
+        this.durationText = this.config.cycleDaysLimit.toString();
+        rollbackScheduleOk = true;
+      } catch (_) {
+        rollbackScheduleOk = false;
+      }
+      try {
+        const oldIds = previousSchedule.shifts.map((shift: Shift) => shift.id);
+        await ReminderStore.replaceAll(this.context, previousReminders, oldIds);
+        this.reminderSettings = await ReminderStore.load(this.context);
+        rollbackRemindersOk = true;
+      } catch (_) {
+        rollbackRemindersOk = false;
+      }
+      if (rollbackScheduleOk && rollbackRemindersOk) {
+        try {
+          this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+          this.backupMessage = '恢复失败，排班与提醒配置已回滚；系统提醒状态：' + this.reminderStatus;
+        } catch (rollbackError) {
+          this.backupMessage = '恢复失败，配置已回滚，但原系统提醒同步失败：' + String(rollbackError);
+        }
+      } else {
+        this.backupMessage = '恢复失败且回滚不完整（排班：' + (rollbackScheduleOk ? '成功' : '失败') +
+          '，提醒：' + (rollbackRemindersOk ? '成功' : '失败') +
+          '）。请勿清除应用数据，保留备份文本并立即重试。';
+      }
+      promptAction.showToast({ message: '备份恢复失败，已尝试回滚' });
+    }
+  }
+
   private async restore(): Promise<void> {
     try {
       this.config = await ScheduleStore.load(this.context);
@@ -739,11 +823,29 @@ struct Index {
           }.padding(16)
         }.layoutWeight(1)
       } else {
-        Column() {
-          Text('我的').fontSize(22).fontWeight(FontWeight.Bold)
-          Text('设置页面将在后续版本完善')
-            .fontSize(13).fontColor('#98A2B3').margin({top:12})
-        }.layoutWeight(1).width('100%').justifyContent(FlexAlign.Center)
+        Scroll() {
+          Column({space:14}) {
+            Text('我的').fontSize(22).fontWeight(FontWeight.Bold).fontColor('#182230')
+            Column({space:10}) {
+              Text('数据备份与恢复').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#344054')
+              Text('备份包含排班、循环、单日调整和班次提醒设置；系统提醒 ID、通知授权及设备显示偏好不会迁移。')
+                .fontSize(11).fontColor('#667085')
+              Row({space:8}) {
+                Button('生成备份').layoutWeight(1).backgroundColor('#3478F6').fontColor('#FFFFFF')
+                  .onClick(()=>this.createBackup())
+                Button('恢复备份').layoutWeight(1).backgroundColor('#EDF2FA').fontColor('#344054')
+                  .onClick(()=>this.restoreBackup())
+              }
+              TextArea({ text: this.backupText, placeholder: '生成备份后复制保存；恢复时粘贴备份 JSON。' })
+                .width('100%').height(170).onChange((value: string)=>this.backupText=value)
+              if (this.backupMessage.length > 0) {
+                Text(this.backupMessage).fontSize(11).fontColor('#667085')
+              }
+            }.width('100%').padding(16).backgroundColor('#FFFFFF').borderRadius(14)
+            Text('鸿蒙原生排班 · 日历、班次、提醒与工时统计')
+              .fontSize(11).fontColor('#98A2B3')
+          }.padding(16)
+        }.layoutWeight(1)
       }
       if (this.showReminderEditor) {
         Column({space:12}) {
