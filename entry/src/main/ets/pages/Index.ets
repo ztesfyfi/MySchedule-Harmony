@@ -616,7 +616,7 @@ struct Index {
               Text(this.notificationGranted ? '通知权限已开启' : '通知权限未开启')
                 .fontSize(14).fontWeight(FontWeight.Bold)
                 .fontColor(this.notificationGranted ? '#16803C' : '#B42318')
-              Text('使用鸿蒙后台代理提醒，应用退出后由系统负责触发。系统最多保留 30 条有效提醒。若拒绝通知授权，请到系统设置中手动开启。')
+              Text('使用鸿蒙后台代理提醒，应用退出后由系统负责触发。为兼容较旧系统，当前每轮最多安排 30 条；应用再次回到前台时会自动补充后续提醒。若拒绝通知授权，请到系统设置中手动开启。')
                 .fontSize(11).fontColor('#667085')
               if (!this.notificationGranted) {
                 Button('申请通知权限').width('100%').backgroundColor('#3478F6').fontColor('#FFFFFF')
