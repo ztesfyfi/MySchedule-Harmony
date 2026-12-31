@@ -128,6 +128,34 @@ struct Index {
     await this.save();
     promptAction.showToast({message:key+' 已单独调整为 '+next.name});
   }
+  private monthlyWorkMinutes(): number {
+    let total = 0;
+    const days = new Date(this.month.getFullYear(), this.month.getMonth() + 1, 0).getDate();
+    for (let day = 1; day <= days; day++) {
+      const shift = this.shift(new Date(this.month.getFullYear(), this.month.getMonth(), day));
+      if (shift.startTime.length === 0 || shift.endTime.length === 0) continue;
+      const startParts = shift.startTime.split(':');
+      const endParts = shift.endTime.split(':');
+      if (startParts.length !== 2 || endParts.length !== 2) continue;
+      const startHour = Number(startParts[0]);
+      const startMinute = Number(startParts[1]);
+      const endHour = Number(endParts[0]);
+      const endMinute = Number(endParts[1]);
+      if (![startHour, startMinute, endHour, endMinute].every((value: number) => Number.isInteger(value))) continue;
+      if (startHour < 0 || startHour > 23 || endHour < 0 || endHour > 23 ||
+        startMinute < 0 || startMinute > 59 || endMinute < 0 || endMinute > 59) continue;
+      const start = startHour * 60 + startMinute;
+      let duration = endHour * 60 + endMinute - start;
+      if (duration < 0) duration += 1440;
+      if (duration > 0) total += duration;
+    }
+    return total;
+  }
+  private workHoursLabel(): string {
+    const minutes = this.monthlyWorkMinutes();
+    return Math.floor(minutes / 60).toString() + ' 小时 ' + (minutes % 60).toString() + ' 分钟';
+  }
+
   private count(shift: Shift): number {
     let n=0;
     const days=new Date(this.month.getFullYear(),this.month.getMonth()+1,0).getDate();
@@ -451,10 +479,39 @@ struct Index {
             },(s:Shift)=>s.id)
           }.padding(16)
         }.layoutWeight(1)
+      } else if (this.activeTab === 3) {
+        Scroll() {
+          Column({space:14}) {
+            Row() {
+              Text('工时统计').fontSize(20).fontWeight(FontWeight.Bold).fontColor('#182230')
+              Blank()
+              Button('‹').width(32).height(28).backgroundColor('#EDF2FA').fontColor('#344054')
+                .onClick(()=>this.changeMonth(-1))
+              Button('›').width(32).height(28).margin({left:8}).backgroundColor('#EDF2FA').fontColor('#344054')
+                .onClick(()=>this.changeMonth(1))
+            }.width('100%')
+            Text(this.monthLabel()).fontSize(14).fontColor('#667085')
+            Column({space:6}) {
+              Text('本月总工时').fontSize(12).fontColor('#667085')
+              Text(this.workHoursLabel()).fontSize(25).fontWeight(FontWeight.Bold).fontColor('#3478F6')
+              Text('跨午夜班次的全部工时归入排班开始日期，不按自然日拆分。')
+                .fontSize(11).fontColor('#98A2B3')
+            }.width('100%').padding(16).backgroundColor('#FFFFFF').borderRadius(14)
+            Text('班次分布').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
+            ForEach(this.orderedShifts(),(s:Shift)=>{
+              Row({space:10}) {
+                Column().width(5).height(34).backgroundColor(s.color).borderRadius(3)
+                Text(s.name).fontSize(14).fontColor('#344054').layoutWeight(1)
+                Text(this.count(s).toString()+' 天').fontSize(14).fontWeight(FontWeight.Bold).fontColor(s.color)
+              }.width('100%').padding(12).backgroundColor('#FFFFFF').borderRadius(10)
+            },(s:Shift)=>s.id)
+          }.padding(16)
+        }.layoutWeight(1)
       } else {
         Column() {
-          Text(['','','提醒','统计','我的'][this.activeTab]).fontSize(22).fontWeight(FontWeight.Bold)
-          Text('该页面将在后续版本完善').fontSize(13).fontColor('#98A2B3').margin({top:12})
+          Text(this.activeTab === 2 ? '提醒' : '我的').fontSize(22).fontWeight(FontWeight.Bold)
+          Text(this.activeTab === 2 ? '鸿蒙提醒功能仍在开发中' : '设置页面将在后续版本完善')
+            .fontSize(13).fontColor('#98A2B3').margin({top:12})
         }.layoutWeight(1).width('100%').justifyContent(FlexAlign.Center)
       }
       if(this.showDayShiftPicker) {
