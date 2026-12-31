@@ -168,18 +168,6 @@ struct Index {
     updated.vibrationEnabled = current.vibrationEnabled;
     await this.saveShiftReminder(shiftId, updated.normalized());
   }
-  private async toggleReminderPreference(shiftId: string, sound: boolean): Promise<void> {
-    const current = this.reminderSettings.forShift(shiftId);
-    const updated = new ShiftReminderConfig();
-    updated.startEnabled = current.startEnabled;
-    updated.endEnabled = current.endEnabled;
-    updated.startMinutesBefore = [...current.startMinutesBefore];
-    updated.endMinutesBefore = [...current.endMinutesBefore];
-    updated.soundEnabled = sound ? !current.soundEnabled : current.soundEnabled;
-    updated.vibrationEnabled = sound ? current.vibrationEnabled : !current.vibrationEnabled;
-    await this.saveShiftReminder(shiftId, updated.normalized());
-  }
-
   private async changeMonth(offset: number): Promise<void> {
     this.month = new Date(this.month.getFullYear(), this.month.getMonth() + offset, 1);
     this.lunarDates = await HkoLunarCalendar.fetchMonth(this.context, this.month, this.lunarDates);
@@ -723,8 +711,8 @@ struct Index {
         }.layoutWeight(1)
       } else {
         Column() {
-          Text(this.activeTab === 2 ? '提醒' : '我的').fontSize(22).fontWeight(FontWeight.Bold)
-          Text(this.activeTab === 2 ? '鸿蒙提醒功能仍在开发中' : '设置页面将在后续版本完善')
+          Text('我的').fontSize(22).fontWeight(FontWeight.Bold)
+          Text('设置页面将在后续版本完善')
             .fontSize(13).fontColor('#98A2B3').margin({top:12})
         }.layoutWeight(1).width('100%').justifyContent(FlexAlign.Center)
       }
