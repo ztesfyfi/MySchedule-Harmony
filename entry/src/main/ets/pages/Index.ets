@@ -481,7 +481,33 @@ struct Index {
     return copy;
   }
 
-  private async removeShift(id: string): Promise<void> {
+  private async confirmRemoveShift(id: string): Promise<void> {
+    const target = this.config.shifts.find((shift: Shift) => shift.id === id);
+    const others = this.config.shifts.filter((shift: Shift) => shift.id !== id);
+    if (!target || others.length === 0) {
+      promptAction.showToast({ message: '至少保留一个班次' });
+      return;
+    }
+    const cycleCount = this.config.cycleShiftIds.filter((shiftId: string) => shiftId === id).length;
+    const overrideCount = this.config.overrides.filter((item: DayOverride) => item.shiftId === id).length;
+    const buttons = others.map((shift: Shift) => ({ text: '替换为 ' + shift.name, color: '#3478F6' }));
+    buttons.push({ text: '取消', color: '#667085' });
+    try {
+      const result = await promptAction.showDialog({
+        title: '删除“' + target.name + '”？',
+        message: '该班次出现在 ' + cycleCount + ' 个循环位置和 ' + overrideCount +
+          ' 条单日调整中。删除后这些记录将替换为所选班次。',
+        buttons
+      });
+      if (result.index >= 0 && result.index < others.length) {
+        await this.removeShift(id, others[result.index].id);
+      }
+    } catch (error) {
+      promptAction.showToast({ message: '未能打开删除确认：' + String(error) });
+    }
+  }
+
+  private async removeShift(id: string, replacementId: string): Promise<void> {
     if (this.scheduleReadOnlyWarning.length > 0) {
       promptAction.showToast({ message: '排班数据处于只读保护，不能删除班次' });
       return;
@@ -506,7 +532,11 @@ struct Index {
     }
 
     const remainingShifts = previousSchedule.shifts.filter((shift: Shift) => shift.id !== id);
-    const replacementId = remainingShifts[0].id;
+    if (!remainingShifts.some((shift: Shift) => shift.id === replacementId)) {
+      promptAction.showToast({ message: '替代班次已不存在，请刷新后重试' });
+      return;
+    }
+    const replacement = remainingShifts.find((shift: Shift) => shift.id === replacementId);
     const nextSchedule = new ScheduleConfig();
     nextSchedule.anchorDate = previousSchedule.anchorDate;
     nextSchedule.cycleDaysLimit = previousSchedule.cycleDaysLimit;
@@ -833,7 +863,7 @@ struct Index {
                 Button('编辑').fontSize(11).height(30).backgroundColor('#EDF2FA').fontColor('#344054')
                   .onClick(()=>this.beginEditShift(s))
                 Button('删除').fontSize(11).height(30).backgroundColor('#FFF0F0').fontColor('#D94848')
-                  .onClick(()=>this.removeShift(s.id))
+                  .onClick(()=>this.confirmRemoveShift(s.id))
               }.padding(14).backgroundColor('#FFFFFF').borderRadius(12)
             },(s:Shift)=>s.id)
           }.padding(16)
