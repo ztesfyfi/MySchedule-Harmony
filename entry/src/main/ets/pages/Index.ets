@@ -314,7 +314,7 @@ struct Index {
       }
       if (rollbackScheduleOk && rollbackRemindersOk) {
         try {
-          this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+          this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config, true);
           this.backupMessage = this.isReminderSyncIncomplete(this.reminderStatus)
             ? '恢复失败，排班与提醒配置已回滚，但系统提醒未完整恢复：' + this.reminderStatus
             : '恢复失败，排班与提醒配置已回滚；系统提醒状态：' + this.reminderStatus;
