@@ -654,7 +654,7 @@ struct Index {
         this.newShiftName = '';
       }
       promptAction.showToast({
-        message: '班次已删除，相关循环和单日调整已转到「' + remainingShifts[0].name +
+        message: '班次已删除，相关循环和单日调整已转到「' + replacement.name +
           '」；提醒配置已清理。' + this.reminderStatus
       });
     } catch (error) {
