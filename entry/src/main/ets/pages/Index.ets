@@ -32,6 +32,7 @@ struct Index {
   @State private notificationGranted: boolean = false;
   @State private reminderStatus: string = '';
   @State private showReminderEditor: boolean = false;
+  @State private isRestoringBackup: boolean = false;
   @State private reminderEditShiftId: string = '';
   @State private reminderEditStart: boolean = true;
   @State private reminderEditIndex: number = -1;
@@ -88,6 +89,10 @@ struct Index {
     this.lunarDates = await HkoLunarCalendar.fetchMonth(this.context, this.month, this.lunarDates);
   }
   private async saveShiftReminder(shiftId: string, config: ShiftReminderConfig): Promise<void> {
+    if (this.isRestoringBackup) {
+      promptAction.showToast({ message: '备份恢复中，请稍后再修改提醒设置' });
+      return;
+    }
     const validIds = this.config.shifts.map((shift: Shift) => shift.id);
     try {
       await ReminderStore.save(this.context, shiftId, config.normalized(), validIds);
@@ -242,6 +247,7 @@ struct Index {
       this.backupMessage = '读取当前数据失败，已取消恢复：' + String(error);
       return;
     }
+    this.isRestoringBackup = true;
     try {
       await ScheduleStore.save(this.context, decoded.schedule);
       const savedSchedule = await ScheduleStore.load(this.context);
@@ -300,6 +306,8 @@ struct Index {
           '）。请勿清除应用数据，保留备份文本并立即重试。';
       }
       promptAction.showToast({ message: '备份恢复失败，已尝试回滚' });
+    } finally {
+      this.isRestoringBackup = false;
     }
   }
 
@@ -313,6 +321,10 @@ struct Index {
     }
   }
   private async save(): Promise<void> {
+    if (this.isRestoringBackup) {
+      promptAction.showToast({ message: '备份恢复中，请稍后再修改排班' });
+      return;
+    }
     if (this.scheduleReadOnlyWarning.length>0) {
       promptAction.showToast({message:'排班数据异常，当前为只读保护，未覆盖原数据'});
       return;
@@ -353,6 +365,7 @@ struct Index {
     return this.lunarDates[key] ?? '';
   }
   private async replaceSelectedShift(id: string): Promise<void> {
+    if (this.isRestoringBackup) return;
     if (!ScheduleDate.isWithinCycle(this.selected, this.config)) {
       promptAction.showToast({ message: '所选日期不在有效排班周期内，无法调整班次' });
       return;
@@ -372,6 +385,7 @@ struct Index {
     promptAction.showToast({message:key+' 已单独调整为 '+name});
   }
   private async nextShift(): Promise<void> {
+    if (this.isRestoringBackup) return;
     if (!ScheduleDate.isWithinCycle(this.selected, this.config)) {
       promptAction.showToast({ message: '所选日期不在有效排班周期内，无法调整班次' });
       return;
@@ -537,6 +551,10 @@ struct Index {
   }
 
   private async removeShift(id: string, replacementId: string): Promise<void> {
+    if (this.isRestoringBackup) {
+      promptAction.showToast({ message: '备份恢复中，请稍后再删除班次' });
+      return;
+    }
     if (this.scheduleReadOnlyWarning.length > 0) {
       promptAction.showToast({ message: '排班数据处于只读保护，不能删除班次' });
       return;
