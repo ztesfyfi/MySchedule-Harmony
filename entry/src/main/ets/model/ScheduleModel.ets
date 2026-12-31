@@ -26,6 +26,7 @@ export class ScheduleConfig {
 }
 export class ScheduleDate {
   static readonly MAX_CYCLE_DAYS: number = 3650;
+  static readonly UNASSIGNED_SHIFT_ID: string = 'unassigned';
 
   static key(d: Date): string {
     return d.getFullYear()+'-'+(d.getMonth()+1).toString().padStart(2,'0')+'-'+d.getDate().toString().padStart(2,'0');
@@ -55,7 +56,11 @@ export class ScheduleDate {
     const n=c.cycleShiftIds.length;
     if (n===0) return ScheduleDate.unassigned();
     const override=c.overrides.find((x: DayOverride)=>
-      x.dateKey===ScheduleDate.key(date) && c.shifts.some((s: Shift)=>s.id===x.shiftId));
+      x.dateKey===ScheduleDate.key(date) &&
+      (x.shiftId===ScheduleDate.UNASSIGNED_SHIFT_ID || c.shifts.some((s: Shift)=>s.id===x.shiftId)));
+    if (override !== undefined && override.shiftId === ScheduleDate.UNASSIGNED_SHIFT_ID) {
+      return ScheduleDate.unassigned();
+    }
     const idx=dayOffset%n;
     const id=override ? override.shiftId : c.cycleShiftIds[idx];
     const found=c.shifts.find((s: Shift)=>s.id===id);
