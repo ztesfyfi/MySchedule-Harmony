@@ -8,6 +8,7 @@ import { ReminderStore } from './ReminderStore';
 
 const STATE_STORE = 'shift_reminder_state';
 const IDS_KEY = 'published_reminder_ids';
+const SIGNATURE_KEY = 'published_plan_signature';
 const HORIZON_DAYS = 30;
 const MAX_ACTIVE_REMINDERS = 30;
 
@@ -38,31 +39,44 @@ export class ReminderScheduler {
     const validIds = schedule.shifts.map((shift: Shift) => shift.id);
     await ReminderStore.retainShiftIds(context, validIds);
     const settings = await ReminderStore.load(context);
-    const retained: Record<string, ShiftReminderConfig> = {};
-    Object.keys(settings.byShift).forEach((id: string) => {
-      if (validIds.includes(id)) retained[id] = settings.byShift[id].normalized();
-    });
-    settings.byShift = retained;
-    await ReminderScheduler.cancelPublished(context);
-
     const enabledConfigs = Object.keys(settings.byShift).some((id: string) => {
       const config = settings.byShift[id];
       return (config.startEnabled && config.startMinutesBefore.length > 0) ||
         (config.endEnabled && config.endMinutesBefore.length > 0);
     });
-    if (!enabledConfigs) return '提醒设置已保存，当前没有启用的提醒时间';
+    if (!enabledConfigs) {
+      await ReminderScheduler.cancelPublished(context);
+      await ReminderScheduler.clearSignature(context);
+      return '提醒设置已保存，当前没有启用的提醒时间';
+    }
     if (!(await ReminderScheduler.notificationEnabled())) {
+      await ReminderScheduler.cancelPublished(context);
+      await ReminderScheduler.clearSignature(context);
       return '提醒设置已保存，但通知权限未开启';
     }
 
     const plans = ReminderScheduler.buildPlans(schedule, settings);
-    if (plans.length === 0) return '提醒设置已保存，未来 30 天没有待触发提醒';
+    if (plans.length === 0) {
+      await ReminderScheduler.cancelPublished(context);
+      await ReminderScheduler.clearSignature(context);
+      return '提醒设置已保存，未来 30 天没有待触发提醒';
+    }
     const selected = plans.slice(0, MAX_ACTIVE_REMINDERS);
-    let published = 0;
+    const signature = selected.map((plan: ReminderPlan) =>
+      plan.key + '@' + plan.triggerAt.getTime().toString()).join(';');
     const p = await preferences.getPreferences(context, { name: STATE_STORE });
-    const ids: number[] = [];
+    const oldSignature = await p.get(SIGNATURE_KEY, '');
+    const oldIds = await ReminderScheduler.readPublishedIds(context);
+    if (oldSignature === signature && oldIds.length === selected.length) {
+      return '已有 ' + oldIds.length.toString() + ' 条后台提醒处于安排状态';
+    }
+
+    await ReminderScheduler.cancelPublished(context);
+    await p.put(SIGNATURE_KEY, signature);
     await p.put(IDS_KEY, '[]');
     await p.flush();
+    let published = 0;
+    const ids: number[] = [];
 
     try {
       await reminderAgentManager.addNotificationSlot({
@@ -110,6 +124,25 @@ export class ReminderScheduler {
         remaining.toString() + ' 条将在下次打开应用或修改排班时补入';
     }
     return '已成功安排 ' + published.toString() + ' 条后台提醒';
+  }
+
+  private static async readPublishedIds(context: common.UIAbilityContext): Promise<number[]> {
+    const p = await preferences.getPreferences(context, { name: STATE_STORE });
+    const raw = await p.get(IDS_KEY, '[]');
+    if (typeof raw !== 'string') return [];
+    try {
+      const parsed = JSON.parse(raw) as number[];
+      return Array.isArray(parsed) ? parsed.filter((id: number) =>
+        Number.isInteger(id) && id > 0) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  private static async clearSignature(context: common.UIAbilityContext): Promise<void> {
+    const p = await preferences.getPreferences(context, { name: STATE_STORE });
+    await p.delete(SIGNATURE_KEY);
+    await p.flush();
   }
 
   static async cancelPublished(context: common.UIAbilityContext): Promise<void> {
