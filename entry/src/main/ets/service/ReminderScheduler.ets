@@ -96,16 +96,22 @@ export class ReminderScheduler {
         notificationId: index + 1,
         slotType: notificationManager.SlotType.SOCIAL_COMMUNICATION
       };
-      const id = await reminderAgentManager.publishReminder(request);
-      ids.push(id);
-      published++;
-      await p.put(IDS_KEY, JSON.stringify(ids));
-      await p.flush();
+      try {
+        const id = await reminderAgentManager.publishReminder(request);
+        ids.push(id);
+        published++;
+        await p.put(IDS_KEY, JSON.stringify(ids));
+        await p.flush();
+      } catch (error) {
+        const message = String(error);
+        return '已安排 ' + published.toString() + ' 条提醒，其余发布失败：' + message +
+          '。请确认系统通知授权及后台代理提醒能力已开放。';
+      }
     }
     const remaining = plans.length - published;
     if (remaining > 0) {
       return '已安排 ' + published.toString() + ' 条提醒；系统最多保留 30 条，另有 ' +
-        remaining.toString() + ' 条将在下次重新安排时补入';
+        remaining.toString() + ' 条将在下次打开应用或修改排班时补入';
     }
     return '已成功安排 ' + published.toString() + ' 条后台提醒';
   }
