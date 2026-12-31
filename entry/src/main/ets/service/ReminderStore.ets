@@ -10,7 +10,9 @@ export class ReminderStore {
     const settings = new ReminderSettings();
     const p = await preferences.getPreferences(context, { name: STORE });
     const raw = await p.get(CONFIG_KEY, '{}');
-    if (typeof raw !== 'string' || raw.length === 0) return settings;
+    if (typeof raw !== 'string' || raw.length === 0) {
+      throw new Error('提醒配置存储类型或内容异常，原始数据已保留');
+    }
     let parsed: Record<string, Object>;
     try {
       const decoded = JSON.parse(raw) as Object;
@@ -23,6 +25,9 @@ export class ReminderStore {
       throw new Error('提醒配置 JSON 损坏，原始数据已保留');
     }
     Object.keys(parsed).forEach((shiftId: string) => {
+      if (shiftId.trim().length === 0) {
+        throw new Error('提醒配置包含空班次 ID，原始数据已保留');
+      }
       const item = parsed[shiftId];
       if (item === null || typeof item !== 'object' || Array.isArray(item)) {
         throw new Error('班次提醒配置格式异常：' + shiftId + '；原始数据已保留');
