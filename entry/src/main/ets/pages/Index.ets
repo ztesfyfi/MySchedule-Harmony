@@ -90,6 +90,10 @@ struct Index {
     this.lunarDates = await HkoLunarCalendar.fetchMonth(this.context, this.month, this.lunarDates);
   }
   private async saveShiftReminder(shiftId: string, config: ShiftReminderConfig): Promise<void> {
+    if (this.isRestoringBackup) {
+      promptAction.showToast({ message: '备份恢复中，请稍后再修改提醒设置' });
+      return;
+    }
     const releaseMutation = await ScheduleMutationCoordinator.acquire();
     try {
     if (this.isRestoringBackup) {
@@ -355,6 +359,10 @@ struct Index {
     }
   }
   private async save(): Promise<void> {
+    if (this.isRestoringBackup) {
+      promptAction.showToast({ message: '备份恢复中，请稍后再修改排班' });
+      return;
+    }
     const releaseMutation = await ScheduleMutationCoordinator.acquire();
     try {
       if (this.isRestoringBackup) {
@@ -596,6 +604,10 @@ struct Index {
   }
 
   private async removeShift(id: string, replacementId: string): Promise<void> {
+    if (this.isRestoringBackup) {
+      promptAction.showToast({ message: '备份恢复中，请稍后再删除班次' });
+      return;
+    }
     const releaseMutation = await ScheduleMutationCoordinator.acquire();
     try {
     if (this.isRestoringBackup) {
