@@ -1,0 +1,84 @@
+import { common } from '@kit.AbilityKit';
+import { preferences } from '@kit.ArkData';
+import { ReminderSettings, ShiftReminderConfig } from '../model/ReminderModel';
+
+const STORE = 'shift_reminder_v1';
+const CONFIG_KEY = 'shift_configs_v2';
+
+export class ReminderStore {
+  static async load(context: common.UIAbilityContext): Promise<ReminderSettings> {
+    const settings = new ReminderSettings();
+    const p = await preferences.getPreferences(context, { name: STORE });
+    const raw = await p.get(CONFIG_KEY, '{}');
+    if (typeof raw !== 'string' || raw.length === 0) return settings;
+    const parsed = JSON.parse(raw) as Record<string, Object>;
+    Object.keys(parsed).forEach((shiftId: string) => {
+      const item = parsed[shiftId] as Record<string, Object>;
+      if (!item || typeof item !== 'object') return;
+      const config = new ShiftReminderConfig();
+      config.startEnabled = item['startEnabled'] === true;
+      config.endEnabled = item['endEnabled'] === true;
+      config.soundEnabled = item['soundEnabled'] !== false;
+      config.vibrationEnabled = item['vibrationEnabled'] !== false;
+      config.startMinutesBefore = ReminderStore.readMinutes(item['startMinutesBefore']);
+      config.endMinutesBefore = ReminderStore.readMinutes(item['endMinutesBefore']);
+      settings.byShift[shiftId] = config.normalized();
+    });
+    return settings;
+  }
+
+  private static readMinutes(value: Object): number[] {
+    if (!Array.isArray(value)) return [];
+    return ReminderModelMinutes(value as number[]);
+  }
+
+  static async save(
+    context: common.UIAbilityContext,
+    shiftId: string,
+    config: ShiftReminderConfig,
+    validShiftIds: string[]
+  ): Promise<void> {
+    if (shiftId.trim().length === 0 || !validShiftIds.includes(shiftId)) {
+      throw new Error('班次 ID 无效，提醒设置未保存');
+    }
+    const settings = await ReminderStore.load(context);
+    settings.byShift[shiftId] = config.normalized();
+    await ReminderStore.write(context, settings, validShiftIds);
+  }
+
+  static async retainShiftIds(
+    context: common.UIAbilityContext,
+    validShiftIds: string[]
+  ): Promise<void> {
+    const settings = await ReminderStore.load(context);
+    const retained: Record<string, ShiftReminderConfig> = {};
+    Object.keys(settings.byShift).forEach((id: string) => {
+      if (validShiftIds.includes(id)) retained[id] = settings.byShift[id].normalized();
+    });
+    settings.byShift = retained;
+    await ReminderStore.write(context, settings, validShiftIds);
+  }
+
+  private static async write(
+    context: common.UIAbilityContext,
+    settings: ReminderSettings,
+    validShiftIds: string[]
+  ): Promise<void> {
+    const safe: Record<string, ShiftReminderConfig> = {};
+    Object.keys(settings.byShift).forEach((id: string) => {
+      if (validShiftIds.includes(id) && id.trim().length > 0) {
+        safe[id] = settings.byShift[id].normalized();
+      }
+    });
+    const p = await preferences.getPreferences(context, { name: STORE });
+    await p.put(CONFIG_KEY, JSON.stringify(safe));
+    await p.flush();
+  }
+}
+
+function ReminderModelMinutes(values: number[]): number[] {
+  return values.filter((value: number) =>
+    Number.isInteger(value) && value >= 0 && value <= 1440)
+    .filter((value: number, index: number, all: number[]) => all.indexOf(value) === index)
+    .sort((a: number, b: number) => b - a);
+}
