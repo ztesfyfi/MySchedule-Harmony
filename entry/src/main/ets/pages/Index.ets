@@ -182,16 +182,22 @@ struct Index {
       await ScheduleStore.save(this.context, decoded);
       this.config = await ScheduleStore.load(this.context);
       await ScheduleStore.save(this.context, this.config);
-      await this.refreshReminderQueue();
+      const remindersSynced = await this.refreshReminderQueue();
+      if (!remindersSynced) {
+        throw new Error('恢复后的排班已保存，但系统提醒同步未完成');
+      }
       this.backupMessage = '恢复成功，已按当前版本规则校验并保存排班数据。';
       promptAction.showToast({ message: '备份恢复成功' });
     } catch (_) {
       this.config = previous;
       try {
         await ScheduleStore.save(this.context, previous);
-        this.backupMessage = '恢复失败，已回滚到恢复前的排班数据。';
+        const previousRemindersSynced = await this.refreshReminderQueue();
+        this.backupMessage = previousRemindersSynced
+          ? '恢复失败，已回滚排班数据并重新同步原提醒。'
+          : '排班数据已回滚，但原提醒重新同步失败；请保持应用数据并点击刷新提醒状态重试。';
       } catch (_) {
-        this.backupMessage = '恢复与回滚均失败，请勿退出应用；请立即复制当前备份文本并联系开发者。';
+        this.backupMessage = '恢复失败，排班回滚或原提醒恢复失败；请勿退出应用，保留备份文本并重试提醒同步。';
       }
     }
   }
@@ -282,12 +288,13 @@ struct Index {
     await ScheduleStore.save(this.context,this.config);
     this.refreshReminderQueue();
   }
-  private async refreshReminderQueue(): Promise<void> {
+  private async refreshReminderQueue(): Promise<boolean> {
     if (this.reminderSyncRunning) {
       this.reminderSyncPending = true;
-      return;
+      return false;
     }
     this.reminderSyncRunning = true;
+    let synchronized = true;
     do {
       this.reminderSyncPending = false;
       try {
@@ -295,13 +302,16 @@ struct Index {
           ? await ReminderAgentService.requestEnableAndSync(this.context,this.config)
           : await ReminderAgentService.syncIfEnabled(this.context,this.config);
         this.reminderEnablePending = false;
+        if (!result.success) synchronized = false;
         if (result.message !== '尚未启用系统后台提醒。') this.reminderStatus = result.message;
       } catch (_) {
         this.reminderEnablePending = false;
+        synchronized = false;
         this.reminderStatus = '系统提醒同步失败，请稍后重试。';
       }
     } while (this.reminderSyncPending);
     this.reminderSyncRunning = false;
+    return synchronized;
   }
   private async enableBackgroundReminders(): Promise<void> {
     this.reminderEnablePending = true;
