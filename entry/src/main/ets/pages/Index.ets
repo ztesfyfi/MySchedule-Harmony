@@ -593,6 +593,109 @@ struct Index {
             },(s:Shift)=>s.id)
           }.padding(16)
         }.layoutWeight(1)
+      } else if (this.activeTab === 2) {
+        Scroll() {
+          Column({space:12}) {
+            Text('排班提醒').fontSize(20).fontWeight(FontWeight.Bold).fontColor('#182230')
+            Column({space:8}) {
+              Text(this.notificationGranted ? '通知权限已开启' : '通知权限未开启')
+                .fontSize(14).fontWeight(FontWeight.Bold)
+                .fontColor(this.notificationGranted ? '#16803C' : '#B42318')
+              Text('使用鸿蒙后台代理提醒，应用退出后由系统负责触发。系统最多保留 30 条有效提醒。')
+                .fontSize(11).fontColor('#667085')
+              if (!this.notificationGranted) {
+                Button('申请通知权限').width('100%').backgroundColor('#3478F6').fontColor('#FFFFFF')
+                  .onClick(()=>this.requestReminderPermission())
+              } else {
+                Button('打开通知设置').width('100%').backgroundColor('#EDF2FA').fontColor('#344054')
+                  .onClick(async ()=>{
+                    try { await ReminderScheduler.openNotificationSettings(this.context); }
+                    catch (error) { promptAction.showToast({message:'无法打开通知设置：'+String(error)}); }
+                  })
+              }
+              Text(this.reminderStatus).fontSize(11).fontColor('#667085')
+            }.width('100%').padding(14).backgroundColor('#FFFFFF').borderRadius(12)
+            Text('每个班次分别设置上班和下班提醒。提前时间可设为 0–1440 分钟，0 表示到点提醒。')
+              .fontSize(11).fontColor('#667085')
+            ForEach(this.config.shifts,(s:Shift)=>{
+              Column({space:8}) {
+                Row() {
+                  Column({space:3}) {
+                    Text(s.name).fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
+                    Text(s.startTime.length>0?s.startTime+' - '+s.endTime:'该班次没有上下班时间')
+                      .fontSize(11).fontColor('#98A2B3')
+                  }.layoutWeight(1)
+                  Text(s.startTime.length>0?'可设置':'不可提醒')
+                    .fontSize(10).fontColor(s.startTime.length>0?'#16803C':'#98A2B3')
+                }
+                if (s.startTime.length>0 && s.endTime.length>0) {
+                  const reminder = this.reminderSettings.forShift(s.id);
+                  Row() {
+                    Text('上班提醒').fontSize(13).fontWeight(FontWeight.Medium).fontColor('#344054')
+                    Blank()
+                    Button(reminder.startEnabled?'已开启':'已关闭').height(28).fontSize(11)
+                      .backgroundColor(reminder.startEnabled?'#E7F6EC':'#EDF2FA')
+                      .fontColor(reminder.startEnabled?'#16803C':'#667085')
+                      .onClick(()=>this.toggleReminder(s.id,true))
+                  }
+                  ForEach(reminder.startMinutesBefore,(minutes:number,index:number)=>{
+                    Row() {
+                      Text(minutes===0?'上班时提醒':'上班前 '+minutes.toString()+' 分钟')
+                        .fontSize(12).fontColor('#344054').layoutWeight(1)
+                      Button('修改').height(26).fontSize(10).backgroundColor('#EDF2FA').fontColor('#344054')
+                        .onClick(()=>this.openReminderEditor(s.id,true,index))
+                      Button('删除').height(26).fontSize(10).margin({left:5})
+                        .backgroundColor('#FFF0F0').fontColor('#D94848')
+                        .onClick(()=>this.removeReminderMinute(s.id,true,index))
+                    }
+                  },(minutes:number,index:number)=>index.toString())
+                  Button('＋ 添加上班提醒时间').width('100%').height(30).fontSize(11)
+                    .backgroundColor('#F2F6FF').fontColor('#3478F6')
+                    .onClick(()=>this.openReminderEditor(s.id,true,-1))
+                  Divider().color('#EEF1F5')
+                  Row() {
+                    Text('下班提醒').fontSize(13).fontWeight(FontWeight.Medium).fontColor('#344054')
+                    Blank()
+                    Button(reminder.endEnabled?'已开启':'已关闭').height(28).fontSize(11)
+                      .backgroundColor(reminder.endEnabled?'#E7F6EC':'#EDF2FA')
+                      .fontColor(reminder.endEnabled?'#16803C':'#667085')
+                      .onClick(()=>this.toggleReminder(s.id,false))
+                  }
+                  ForEach(reminder.endMinutesBefore,(minutes:number,index:number)=>{
+                    Row() {
+                      Text(minutes===0?'下班时提醒':'下班前 '+minutes.toString()+' 分钟')
+                        .fontSize(12).fontColor('#344054').layoutWeight(1)
+                      Button('修改').height(26).fontSize(10).backgroundColor('#EDF2FA').fontColor('#344054')
+                        .onClick(()=>this.openReminderEditor(s.id,false,index))
+                      Button('删除').height(26).fontSize(10).margin({left:5})
+                        .backgroundColor('#FFF0F0').fontColor('#D94848')
+                        .onClick(()=>this.removeReminderMinute(s.id,false,index))
+                    }
+                  },(minutes:number,index:number)=>index.toString())
+                  Button('＋ 添加下班提醒时间').width('100%').height(30).fontSize(11)
+                    .backgroundColor('#F2F6FF').fontColor('#3478F6')
+                    .onClick(()=>this.openReminderEditor(s.id,false,-1))
+                  Divider().color('#EEF1F5')
+                  Row() {
+                    Text('声音偏好').fontSize(12).fontColor('#344054')
+                    Blank()
+                    Button(reminder.soundEnabled?'开启':'关闭').height(26).fontSize(10)
+                      .backgroundColor('#EDF2FA').fontColor('#344054')
+                      .onClick(()=>this.toggleReminderPreference(s.id,true))
+                    Text('震动偏好').fontSize(12).margin({left:10}).fontColor('#344054')
+                    Button(reminder.vibrationEnabled?'开启':'关闭').height(26).fontSize(10)
+                      .backgroundColor('#EDF2FA').fontColor('#344054')
+                      .onClick(()=>this.toggleReminderPreference(s.id,false))
+                  }
+                  Text('声音和震动偏好已保存；实际提示方式还受鸿蒙系统通知设置及代理提醒能力限制。')
+                    .fontSize(10).fontColor('#98A2B3')
+                }
+              }.width('100%').padding(14).backgroundColor('#FFFFFF').borderRadius(12)
+            },(s:Shift)=>s.id)
+            Text('提醒依据实际循环班表和单日调整计算；跨午夜班次的下班提醒按次日时间处理。')
+              .fontSize(11).fontColor('#667085')
+          }.padding(16)
+        }.layoutWeight(1)
       } else if (this.activeTab === 3) {
         Scroll() {
           Column({space:14}) {
@@ -627,6 +730,27 @@ struct Index {
           Text(this.activeTab === 2 ? '鸿蒙提醒功能仍在开发中' : '设置页面将在后续版本完善')
             .fontSize(13).fontColor('#98A2B3').margin({top:12})
         }.layoutWeight(1).width('100%').justifyContent(FlexAlign.Center)
+      }
+      if (this.showReminderEditor) {
+        Column({space:12}) {
+          Text(this.reminderEditIndex < 0 ? '添加提醒时间' : '修改提醒时间')
+            .fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
+          Text(this.reminderEditStart?'上班前提前多少分钟提醒？':'下班前提前多少分钟提醒？')
+            .fontSize(12).fontColor('#667085')
+          TextInput({text:this.reminderMinutesText,placeholder:'0–1440'})
+            .type(InputType.Number).width('100%')
+            .onChange((value:string)=>this.reminderMinutesText=value)
+          Text('填写 0 表示到达上下班时间时提醒，最大 1440 分钟。')
+            .fontSize(10).fontColor('#98A2B3')
+          Row() {
+            Button('取消').backgroundColor('#EDF2FA').fontColor('#344054')
+              .onClick(()=>this.showReminderEditor=false)
+            Blank()
+            Button('保存').backgroundColor('#3478F6').fontColor('#FFFFFF')
+              .onClick(()=>this.commitReminderMinute())
+          }
+        }.padding(18).width('86%').backgroundColor('#FFFFFF').borderRadius(16)
+          .position({x:'7%',y:'28%'})
       }
       if(this.showDayShiftPicker) {
         Column({space:10}) {
