@@ -220,7 +220,7 @@ export class ReminderScheduler {
     await p.flush();
   }
 
-  static async cancelPublished(context: common.UIAbilityContext): Promise<number> {
+  private static async cancelPublished(context: common.UIAbilityContext): Promise<number> {
     const p = await preferences.getPreferences(context, { name: STATE_STORE });
     // Parse strictly before attempting cancellation. A damaged ledger must never
     // be interpreted as an empty list or overwritten, otherwise live reminders
