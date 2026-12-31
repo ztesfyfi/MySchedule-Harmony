@@ -120,6 +120,9 @@ struct Index {
     }
     this.reminderStatus += reloadWarning;
     promptAction.showToast({ message: this.reminderStatus });
+    } finally {
+      releaseMutation();
+    }
   }
   private async requestReminderPermission(): Promise<void> {
     if (this.isRestoringBackup) {
