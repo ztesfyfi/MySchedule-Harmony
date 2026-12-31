@@ -334,6 +334,11 @@ struct Index {
                       Text(this.shift(d).name).width('100%').height(20).textAlign(TextAlign.Center)
                         .fontSize(Math.max(8, 8 * this.calendarCellScale)).fontColor(this.shift(d).color).maxLines(2)
                     }.width('100%').height(48).justifyContent(FlexAlign.Center)
+                      .backgroundColor(this.selectedKey()===ScheduleDate.key(d)
+                        ? '#EAF1FF'
+                        : (d.getDay()===0 || d.getDay()===6 ? '#FFF4F2' : Color.Transparent))
+                      .border({width:this.selectedKey()===ScheduleDate.key(d)?1:0,color:'#3478F6'})
+                      .borderRadius(7)
                       .onClick(()=>this.selected=d as Date)
                       .gesture(LongPressGesture().onAction(()=>{this.selected=d as Date;this.showDayShiftPicker=true}))
                   } else { Column().height(48) }
