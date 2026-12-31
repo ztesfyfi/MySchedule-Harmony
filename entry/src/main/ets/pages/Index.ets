@@ -452,12 +452,16 @@ struct Index {
     const isEditing=this.editingShiftId.length>0;
     if(isEditing) {
       const target=this.config.shifts.find((s:Shift)=>s.id===this.editingShiftId);
-      if(target) {
-        target.name=name;
-        target.startTime=this.newStart;
-        target.endTime=this.newEnd;
-        target.color=this.newColor;
+      if (!target) {
+        this.shiftEditorError='正在编辑的班次已不存在，请刷新班次列表后重试';
+        promptAction.showToast({message:this.shiftEditorError});
+        this.editingShiftId='';
+        return;
       }
+      target.name=name;
+      target.startTime=this.newStart;
+      target.endTime=this.newEnd;
+      target.color=this.newColor;
     } else {
       const id='shift_'+new Date().getTime().toString();
       this.config.shifts.push(new Shift(id,name,this.newStart,this.newEnd,this.newColor));
@@ -537,6 +541,12 @@ struct Index {
         }
       } catch (error) {
         throw new Error('系统提醒未能完整切换到新排班：' + String(error));
+      }
+      if (this.editingShiftId === id) {
+        this.editingShiftId = '';
+        this.showShiftEditor = false;
+        this.shiftEditorError = '';
+        this.newShiftName = '';
       }
       promptAction.showToast({
         message: '班次已删除，相关循环和单日调整已转到「' + remainingShifts[0].name +
