@@ -69,11 +69,16 @@ export class ScheduleStore {
       throw new Error('单日调整数据格式异常，已停止加载以保护原数据');
     }
     const anchor = new Date(obj.anchorDate + 'T00:00:00');
+    const seenOverrideDates = new Set<string>();
     obj.overrides = obj.overrides.filter((item: DayOverride) => {
       if (item === null || typeof item !== 'object' ||
         typeof item.dateKey !== 'string' || !ScheduleDate.isValidKey(item.dateKey) ||
         typeof item.shiftId !== 'string' ||
         (item.shiftId !== ScheduleDate.UNASSIGNED_SHIFT_ID && !validIds.has(item.shiftId))) return false;
+      if (seenOverrideDates.has(item.dateKey)) {
+        throw new Error('单日调整包含重复日期，已停止加载以保护原数据');
+      }
+      seenOverrideDates.add(item.dateKey);
       const offset = ScheduleDate.distance(anchor, new Date(item.dateKey + 'T00:00:00'));
       return offset >= 0 && offset < obj.cycleDaysLimit;
     });
@@ -111,12 +116,17 @@ export class ScheduleStore {
     });
     if (!Array.isArray(c.overrides)) throw new Error('单日调整数据格式异常');
     const anchor = new Date(c.anchorDate + 'T00:00:00');
+    const seenOverrideDates = new Set<string>();
     c.overrides = c.overrides.filter((item: DayOverride) => {
       if (item === null || typeof item !== 'object' ||
         typeof item.dateKey !== 'string' || !ScheduleDate.isValidKey(item.dateKey) ||
         typeof item.shiftId !== 'string' ||
         (item.shiftId !== ScheduleDate.UNASSIGNED_SHIFT_ID &&
           !c.shifts.some((shift: Shift) => shift.id === item.shiftId))) return false;
+      if (seenOverrideDates.has(item.dateKey)) {
+        throw new Error('单日调整包含重复日期，未保存排班');
+      }
+      seenOverrideDates.add(item.dateKey);
       const offset = ScheduleDate.distance(anchor, new Date(item.dateKey + 'T00:00:00'));
       return offset >= 0 && offset < c.cycleDaysLimit;
     });
