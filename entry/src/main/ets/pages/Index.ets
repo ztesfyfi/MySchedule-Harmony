@@ -1,11 +1,8 @@
 import { promptAction } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
-import { i18n } from '@kit.LocalizationKit';
-import { util } from '@kit.ArkTS';
-import { http } from '@kit.NetworkKit';
-import { preferences } from '@kit.ArkData';
 import { DayOverride, ScheduleConfig, ScheduleDate, Shift } from '../model/ScheduleModel';
 import { ScheduleStore } from '../service/ScheduleStore';
+import { HkoLunarCalendar } from '../service/HkoLunarCalendar';
 
 @Entry
 @Component
@@ -58,68 +55,12 @@ struct Index {
   aboutToAppear(): void { this.initialize(); }
   private async initialize(): Promise<void> {
     await this.restore();
-    await this.loadLunarData();
-    await this.fetchHkoMonth(this.month);
-  }
-  private async loadLunarData(): Promise<void> {
-    let bundled: Record<string, string> = {};
-    try {
-      const bytes = await this.context.resourceManager.getRawFileContent('lunar_dates.json');
-      bundled = JSON.parse(new util.TextDecoder().decode(bytes)) as Record<string, string>;
-    } catch (_) {}
-    try {
-      const p = await preferences.getPreferences(this.context, { name: 'hko_lunar_cache' });
-      const raw = await p.get('dates', '{}');
-      if (typeof raw === 'string' && raw.length > 0) {
-        this.lunarDates = { ...bundled, ...(JSON.parse(raw) as Record<string, string>) };
-        return;
-      }
-    } catch (_) {}
-    this.lunarDates = bundled;
-  }
-  private async fetchHkoMonth(month: Date): Promise<void> {
-    const year = month.getFullYear();
-    const currentYear = new Date().getFullYear();
-    if (year < currentYear || year > currentYear + 2) return;
-    const total = new Date(year, month.getMonth() + 1, 0).getDate();
-    const updates: Record<string, string> = {};
-    for (let start = 1; start <= total; start += 5) {
-      const tasks: Promise<void>[] = [];
-      for (let day = start; day <= Math.min(start + 4, total); day++) {
-        tasks.push((async (): Promise<void> => {
-          const date = year.toString() + '-' + (month.getMonth() + 1).toString().padStart(2, '0') + '-' + day.toString().padStart(2, '0');
-          const client = http.createHttp();
-          try {
-            const response = await client.request(
-              'https://data.weather.gov.hk/weatherAPI/opendata/lunardate.php?date=' + date,
-              { method: http.RequestMethod.GET, expectDataType: http.HttpDataType.STRING, connectTimeout: 5000, readTimeout: 5000 }
-            );
-            if (response.responseCode === 200 && typeof response.result === 'string') {
-              const data = JSON.parse(response.result) as Record<string, string>;
-              const lunar = (data['LunarDate'] ?? '').replace('閏', '闰').replace('臘', '腊');
-              const label = lunar.endsWith('初一') ? lunar.slice(0, -2) : lunar.slice(-2);
-              if (label.length > 0) updates[date] = label;
-            }
-          } catch (_) {
-          } finally {
-            client.destroy();
-          }
-        })());
-      }
-      await Promise.all(tasks);
-    }
-    if (Object.keys(updates).length > 0) {
-      this.lunarDates = { ...this.lunarDates, ...updates };
-      try {
-        const p = await preferences.getPreferences(this.context, { name: 'hko_lunar_cache' });
-        await p.put('dates', JSON.stringify(this.lunarDates));
-        await p.flush();
-      } catch (_) {}
-    }
+    this.lunarDates = await HkoLunarCalendar.load(this.context);
+    this.lunarDates = await HkoLunarCalendar.fetchMonth(this.context, this.month, this.lunarDates);
   }
   private async changeMonth(offset: number): Promise<void> {
     this.month = new Date(this.month.getFullYear(), this.month.getMonth() + offset, 1);
-    await this.fetchHkoMonth(this.month);
+    this.lunarDates = await HkoLunarCalendar.fetchMonth(this.context, this.month, this.lunarDates);
   }
   private async restore(): Promise<void> {
     try {
