@@ -3,6 +3,9 @@ import { common } from '@kit.AbilityKit';
 import { DayOverride, ScheduleConfig, ScheduleDate, Shift } from '../model/ScheduleModel';
 import { ScheduleStore } from '../service/ScheduleStore';
 import { HkoLunarCalendar } from '../service/HkoLunarCalendar';
+import { ReminderSettings, ShiftReminderConfig } from '../model/ReminderModel';
+import { ReminderStore } from '../service/ReminderStore';
+import { ReminderScheduler } from '../service/ReminderScheduler';
 
 @Entry
 @Component
@@ -23,6 +26,14 @@ struct Index {
   @State private calendarCellScale: number = 1;
   @State private lunarDates: Record<string, string> = {};
   @State private scheduleReadOnlyWarning: string = '';
+  @State private reminderSettings: ReminderSettings = new ReminderSettings();
+  @State private notificationGranted: boolean = false;
+  @State private reminderStatus: string = '';
+  @State private showReminderEditor: boolean = false;
+  @State private reminderEditShiftId: string = '';
+  @State private reminderEditStart: boolean = true;
+  @State private reminderEditIndex: number = -1;
+  @State private reminderMinutesText: string = '';
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
   private weekdays: string[] = ['日','一','二','三','四','五','六'];
   private colors: string[] = this.createPalette();
@@ -55,9 +66,110 @@ struct Index {
   aboutToAppear(): void { this.initialize(); }
   private async initialize(): Promise<void> {
     await this.restore();
+    this.reminderSettings = await ReminderStore.load(this.context);
+    this.notificationGranted = await ReminderScheduler.notificationEnabled();
+    if (this.notificationGranted && this.scheduleReadOnlyWarning.length === 0) {
+      this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+    } else if (!this.notificationGranted) {
+      this.reminderStatus = '通知权限未开启，已保存的提醒暂未发布';
+    }
     this.lunarDates = await HkoLunarCalendar.load(this.context);
     this.lunarDates = await HkoLunarCalendar.fetchMonth(this.context, this.month, this.lunarDates);
   }
+  private async saveShiftReminder(shiftId: string, config: ShiftReminderConfig): Promise<void> {
+    try {
+      const validIds = this.config.shifts.map((shift: Shift) => shift.id);
+      await ReminderStore.save(this.context, shiftId, config.normalized(), validIds);
+      this.reminderSettings = await ReminderStore.load(this.context);
+      this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+      promptAction.showToast({ message: this.reminderStatus });
+    } catch (error) {
+      promptAction.showToast({ message: '提醒保存失败：' + String(error) });
+    }
+  }
+  private async requestReminderPermission(): Promise<void> {
+    try {
+      await ReminderScheduler.requestNotificationPermission(this.context);
+      this.notificationGranted = await ReminderScheduler.notificationEnabled();
+      if (this.notificationGranted) {
+        this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+      } else {
+        this.reminderStatus = '通知权限仍未开启，请在系统设置中允许通知';
+      }
+    } catch (error) {
+      this.notificationGranted = await ReminderScheduler.notificationEnabled();
+      this.reminderStatus = '通知授权未完成：' + String(error);
+    }
+  }
+  private openReminderEditor(shiftId: string, isStart: boolean, index: number): void {
+    const config = this.reminderSettings.forShift(shiftId);
+    const values = isStart ? config.startMinutesBefore : config.endMinutesBefore;
+    this.reminderEditShiftId = shiftId;
+    this.reminderEditStart = isStart;
+    this.reminderEditIndex = index;
+    this.reminderMinutesText = index >= 0 && index < values.length ? values[index].toString() : '';
+    this.showReminderEditor = true;
+  }
+  private async commitReminderMinute(): Promise<void> {
+    const minutes = Number(this.reminderMinutesText);
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
+      promptAction.showToast({ message: '提前分钟数必须在 0–1440 之间' });
+      return;
+    }
+    const current = this.reminderSettings.forShift(this.reminderEditShiftId);
+    const updated = new ShiftReminderConfig();
+    updated.startEnabled = current.startEnabled;
+    updated.endEnabled = current.endEnabled;
+    updated.startMinutesBefore = [...current.startMinutesBefore];
+    updated.endMinutesBefore = [...current.endMinutesBefore];
+    updated.soundEnabled = current.soundEnabled;
+    updated.vibrationEnabled = current.vibrationEnabled;
+    const values = this.reminderEditStart ? updated.startMinutesBefore : updated.endMinutesBefore;
+    if (this.reminderEditIndex >= 0 && this.reminderEditIndex < values.length) {
+      values[this.reminderEditIndex] = minutes;
+    } else {
+      values.push(minutes);
+    }
+    const normalized = updated.normalized();
+    this.showReminderEditor = false;
+    await this.saveShiftReminder(this.reminderEditShiftId, normalized);
+  }
+  private async removeReminderMinute(shiftId: string, isStart: boolean, index: number): Promise<void> {
+    const current = this.reminderSettings.forShift(shiftId);
+    const updated = new ShiftReminderConfig();
+    updated.startEnabled = current.startEnabled;
+    updated.endEnabled = current.endEnabled;
+    updated.startMinutesBefore = [...current.startMinutesBefore];
+    updated.endMinutesBefore = [...current.endMinutesBefore];
+    updated.soundEnabled = current.soundEnabled;
+    updated.vibrationEnabled = current.vibrationEnabled;
+    const values = isStart ? updated.startMinutesBefore : updated.endMinutesBefore;
+    if (index >= 0 && index < values.length) values.splice(index, 1);
+    await this.saveShiftReminder(shiftId, updated.normalized());
+  }
+  private async toggleReminder(shiftId: string, isStart: boolean): Promise<void> {
+    const current = this.reminderSettings.forShift(shiftId);
+    const updated = new ShiftReminderConfig();
+    updated.startEnabled = isStart ? !current.startEnabled : current.startEnabled;
+    updated.endEnabled = isStart ? current.endEnabled : !current.endEnabled;
+    updated.startMinutesBefore = [...current.startMinutesBefore];
+    updated.endMinutesBefore = [...current.endMinutesBefore];
+    updated.soundEnabled = current.soundEnabled;
+    updated.vibrationEnabled = current.vibrationEnabled;
+    await this.saveShiftReminder(shiftId, updated.normalized());
+  }
+  private async toggleReminderPreference(shiftId: string, sound: boolean): Promise<void> {
+    const current = this.reminderSettings.forShift(shiftId);
+    const updated = new ShiftReminderConfig();
+    updated.startEnabled = current.startEnabled;
+    updated.endEnabled = current.endEnabled;
+    updated.startMinutesBefore = [...current.startMinutesBefore];
+    updated.endMinutesBefore = [...current.endMinutesBefore];
+    updated.soundEnabled = sound ? !current.soundEnabled : current.soundEnabled;
+    updated.vibrationEnabled = sound ? current.vibrationEnabled : !current.vibrationEnabled;
+    await this.saveShiftReminder(shiftId, updated.normalized());
+  }
+
   private async changeMonth(offset: number): Promise<void> {
     this.month = new Date(this.month.getFullYear(), this.month.getMonth() + offset, 1);
     this.lunarDates = await HkoLunarCalendar.fetchMonth(this.context, this.month, this.lunarDates);
@@ -77,6 +189,8 @@ struct Index {
       return;
     }
     await ScheduleStore.save(this.context,this.config);
+    this.reminderStatus = await ReminderScheduler.reschedule(this.context,this.config);
+    this.reminderSettings = await ReminderStore.load(this.context);
   }
   private cloneConfig(): ScheduleConfig {
     const c=new ScheduleConfig();
