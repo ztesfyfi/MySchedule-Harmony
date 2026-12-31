@@ -5,6 +5,7 @@ import { ScheduleStore } from '../service/ScheduleStore';
 import { HkoLunarCalendar } from '../service/HkoLunarCalendar';
 import { ReminderSettings, ShiftReminderConfig } from '../model/ReminderModel';
 import { ReminderStore } from '../service/ReminderStore';
+import { ScheduleMutationCoordinator } from '../service/ScheduleMutationCoordinator';
 import { ReminderScheduler } from '../service/ReminderScheduler';
 import { ScheduleBackupService, ScheduleBackupData } from '../service/ScheduleBackupService';
 
@@ -89,6 +90,8 @@ struct Index {
     this.lunarDates = await HkoLunarCalendar.fetchMonth(this.context, this.month, this.lunarDates);
   }
   private async saveShiftReminder(shiftId: string, config: ShiftReminderConfig): Promise<void> {
+    const releaseMutation = await ScheduleMutationCoordinator.acquire();
+    try {
     if (this.isRestoringBackup) {
       promptAction.showToast({ message: '备份恢复中，请稍后再修改提醒设置' });
       return;
@@ -147,6 +150,9 @@ struct Index {
       this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
     } catch (error) {
       this.reminderStatus = '通知权限已开启，但系统后台提醒同步失败：' + String(error);
+    }
+    } finally {
+      releaseMutation();
     }
   }
   private openReminderEditor(shiftId: string, isStart: boolean, index: number): void {
@@ -579,6 +585,8 @@ struct Index {
   }
 
   private async removeShift(id: string, replacementId: string): Promise<void> {
+    const releaseMutation = await ScheduleMutationCoordinator.acquire();
+    try {
     if (this.isRestoringBackup) {
       promptAction.showToast({ message: '备份恢复中，请稍后再删除班次' });
       return;
@@ -707,6 +715,9 @@ struct Index {
             '）。请保留应用数据并导出可用备份。'
         });
       }
+    }
+    } finally {
+      releaseMutation();
     }
   }
 
