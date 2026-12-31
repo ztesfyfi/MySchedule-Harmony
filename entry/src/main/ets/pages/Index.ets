@@ -204,6 +204,13 @@ struct Index {
     this.month = new Date(this.month.getFullYear(), this.month.getMonth() + offset, 1);
     this.lunarDates = await HkoLunarCalendar.fetchMonth(this.context, this.month, this.lunarDates);
   }
+  private isReminderSyncIncomplete(status: string): boolean {
+    return status.includes('未能取消') ||
+      status.includes('发布失败') ||
+      status.includes('已暂停重新排程') ||
+      status.includes('记录写入也失败');
+  }
+
   private async createBackup(): Promise<void> {
     try {
       const settings = await ReminderStore.load(this.context);
@@ -248,8 +255,13 @@ struct Index {
       } catch (error) {
         this.reminderStatus = '配置已恢复，但系统后台提醒同步失败：' + String(error);
       }
-      this.backupMessage = '排班与提醒配置恢复成功。' + this.reminderStatus;
-      promptAction.showToast({ message: '备份恢复完成' });
+      const reminderSyncIncomplete = this.isReminderSyncIncomplete(this.reminderStatus);
+      this.backupMessage = reminderSyncIncomplete
+        ? '排班与提醒配置已恢复，但系统后台提醒未完整同步：' + this.reminderStatus
+        : '排班与提醒配置恢复成功。' + this.reminderStatus;
+      promptAction.showToast({
+        message: reminderSyncIncomplete ? '备份配置已恢复，但后台提醒同步未完整完成' : '备份恢复完成'
+      });
     } catch (error) {
       let rollbackScheduleOk = false;
       let rollbackRemindersOk = false;
@@ -276,7 +288,9 @@ struct Index {
       if (rollbackScheduleOk && rollbackRemindersOk) {
         try {
           this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
-          this.backupMessage = '恢复失败，排班与提醒配置已回滚；系统提醒状态：' + this.reminderStatus;
+          this.backupMessage = this.isReminderSyncIncomplete(this.reminderStatus)
+            ? '恢复失败，排班与提醒配置已回滚，但系统提醒未完整恢复：' + this.reminderStatus
+            : '恢复失败，排班与提醒配置已回滚；系统提醒状态：' + this.reminderStatus;
         } catch (rollbackError) {
           this.backupMessage = '恢复失败，配置已回滚，但原系统提醒同步失败：' + String(rollbackError);
         }
