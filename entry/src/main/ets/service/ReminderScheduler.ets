@@ -143,7 +143,7 @@ export class ReminderScheduler {
     }
     const remaining = plans.length - published;
     if (remaining > 0) {
-      return '已安排 ' + published.toString() + ' 条提醒；系统最多保留 30 条，另有 ' +
+      return '已安排 ' + published.toString() + ' 条提醒；当前兼容策略每轮最多安排 30 条，另有 '+
         remaining.toString() + ' 条将在下次打开应用或修改排班时补入';
     }
     return '已成功安排 ' + published.toString() + ' 条后台提醒';
