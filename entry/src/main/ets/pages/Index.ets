@@ -355,20 +355,25 @@ struct Index {
     }
   }
   private async save(): Promise<void> {
-    if (this.isRestoringBackup) {
-      promptAction.showToast({ message: '备份恢复中，请稍后再修改排班' });
-      return;
-    }
-    if (this.scheduleReadOnlyWarning.length>0) {
-      promptAction.showToast({message:'排班数据异常，当前为只读保护，未覆盖原数据'});
-      return;
-    }
-    await ScheduleStore.save(this.context,this.config);
+    const releaseMutation = await ScheduleMutationCoordinator.acquire();
     try {
-      this.reminderStatus = await ReminderScheduler.reschedule(this.context,this.config);
-      this.reminderSettings = await ReminderStore.load(this.context);
-    } catch (error) {
-      this.reminderStatus = '排班已保存，但提醒更新失败：' + String(error);
+      if (this.isRestoringBackup) {
+        promptAction.showToast({ message: '备份恢复中，请稍后再修改排班' });
+        return;
+      }
+      if (this.scheduleReadOnlyWarning.length>0) {
+        promptAction.showToast({message:'排班数据异常，当前为只读保护，未覆盖原数据'});
+        return;
+      }
+      await ScheduleStore.save(this.context,this.config);
+      try {
+        this.reminderStatus = await ReminderScheduler.reschedule(this.context,this.config);
+        this.reminderSettings = await ReminderStore.load(this.context);
+      } catch (error) {
+        this.reminderStatus = '排班已保存，但提醒更新失败：' + String(error);
+      }
+    } finally {
+      releaseMutation();
     }
   }
   private cloneConfig(): ScheduleConfig {
