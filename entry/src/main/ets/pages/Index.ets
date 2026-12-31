@@ -242,16 +242,17 @@ struct Index {
       this.backupMessage = '备份校验失败，原数据未更改：' + String(error);
       return;
     }
+    this.isRestoringBackup = true;
     let previousSchedule: ScheduleConfig;
     let previousReminders: ReminderSettings;
     try {
       previousSchedule = this.cloneConfig();
       previousReminders = await ReminderStore.load(this.context);
     } catch (error) {
+      this.isRestoringBackup = false;
       this.backupMessage = '读取当前数据失败，已取消恢复：' + String(error);
       return;
     }
-    this.isRestoringBackup = true;
     try {
       await ScheduleStore.save(this.context, decoded.schedule);
       const savedSchedule = await ScheduleStore.load(this.context);
