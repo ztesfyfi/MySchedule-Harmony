@@ -99,6 +99,14 @@ struct Index {
       this.reminderStatus = '通知授权未完成：' + String(error);
     }
   }
+  private async refreshReminderPermission(): Promise<void> {
+    this.notificationGranted = await ReminderScheduler.notificationEnabled();
+    if (this.notificationGranted) {
+      this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+    } else {
+      this.reminderStatus = '通知未开启；若此前拒绝授权，请到系统设置的应用通知管理中手动开启';
+    }
+  }
   private openReminderEditor(shiftId: string, isStart: boolean, index: number): void {
     const config = this.reminderSettings.forShift(shiftId);
     const values = isStart ? config.startMinutesBefore : config.endMinutesBefore;
@@ -603,17 +611,14 @@ struct Index {
               Text(this.notificationGranted ? '通知权限已开启' : '通知权限未开启')
                 .fontSize(14).fontWeight(FontWeight.Bold)
                 .fontColor(this.notificationGranted ? '#16803C' : '#B42318')
-              Text('使用鸿蒙后台代理提醒，应用退出后由系统负责触发。系统最多保留 30 条有效提醒。')
+              Text('使用鸿蒙后台代理提醒，应用退出后由系统负责触发。系统最多保留 30 条有效提醒。若拒绝通知授权，请到系统设置中手动开启。')
                 .fontSize(11).fontColor('#667085')
               if (!this.notificationGranted) {
                 Button('申请通知权限').width('100%').backgroundColor('#3478F6').fontColor('#FFFFFF')
                   .onClick(()=>this.requestReminderPermission())
               } else {
-                Button('打开通知设置').width('100%').backgroundColor('#EDF2FA').fontColor('#344054')
-                  .onClick(async ()=>{
-                    try { await ReminderScheduler.openNotificationSettings(this.context); }
-                    catch (error) { promptAction.showToast({message:'无法打开通知设置：'+String(error)}); }
-                  })
+                Button('刷新提醒状态').width('100%').backgroundColor('#EDF2FA').fontColor('#344054')
+                  .onClick(()=>this.refreshReminderPermission())
               }
               Text(this.reminderStatus).fontSize(11).fontColor('#667085')
             }.width('100%').padding(14).backgroundColor('#FFFFFF').borderRadius(12)
