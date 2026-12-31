@@ -13,6 +13,7 @@ export class DayOverride {
   constructor(dateKey: string, shiftId: string) { this.dateKey=dateKey; this.shiftId=shiftId; }
 }
 export class ScheduleConfig {
+  schemaVersion: number = 1;
   anchorDate: string = ScheduleDate.key(new Date());
   cycleShiftIds: string[] = ['day','night','off'];
   cycleDaysLimit: number = 365;
