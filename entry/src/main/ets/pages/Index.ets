@@ -23,6 +23,7 @@ struct Index {
   @State private newColor: string = '#4F8EF7';
   @State private durationText: string = '365';
   @State private touchStartX: number = 0;
+  @State private calendarCellScale: number = 1;
   @State private lunarDates: Record<string, string> = {};
   @State private scheduleReadOnlyWarning: string = '';
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
@@ -317,23 +318,31 @@ struct Index {
                     Column({space:0}) {
                       Row({space:3}) {
                         Text(d.getDate().toString()).width(27).height(28).textAlign(TextAlign.Center)
-                          .fontSize(15).fontWeight(this.selectedKey()===ScheduleDate.key(d)?FontWeight.Bold:FontWeight.Medium)
-                          .fontColor(this.selectedKey()===ScheduleDate.key(d)?'#FFFFFF':'#263445')
+                          .fontSize(Math.max(11, 15 * this.calendarCellScale))
+                          .fontWeight(this.selectedKey()===ScheduleDate.key(d)?FontWeight.Bold:FontWeight.Medium)
+                          .fontColor(this.selectedKey()===ScheduleDate.key(d)
+                            ? '#FFFFFF'
+                            : (d.getDay()===0 || d.getDay()===6 ? '#B42318' : '#263445'))
                           .borderRadius(15)
                           .backgroundColor(this.selectedKey()===ScheduleDate.key(d)?'#3478F6':Color.Transparent)
                         Column({space:0}) {
                           ForEach(this.lunar(d).split('').slice(0,3),(ch:string,index:number)=>{
-                            Text(ch).fontSize(7).fontColor('#98A2B3').height(8).textAlign(TextAlign.Center)
+                            Text(ch).fontSize(Math.max(8, 8 * this.calendarCellScale)).fontColor('#667085').height(8).textAlign(TextAlign.Center)
                           },(ch:string,index:number)=>index.toString())
                         }.justifyContent(FlexAlign.Center)
                       }.width('100%').height(24).justifyContent(FlexAlign.Center)
                       Text(this.shift(d).name).width('100%').height(20).textAlign(TextAlign.Center)
-                        .fontSize(8).fontColor(this.shift(d).color).maxLines(2)
+                        .fontSize(Math.max(8, 8 * this.calendarCellScale)).fontColor(this.shift(d).color).maxLines(2)
                     }.width('100%').height(48).justifyContent(FlexAlign.Center)
                       .onClick(()=>this.selected=d as Date)
                       .gesture(LongPressGesture().onAction(()=>{this.selected=d as Date;this.showDayShiftPicker=true}))
                   } else { Column().height(48) }
-                }
+                }.onAreaChange((oldArea: Area, newArea: Area) => {
+                  const width = Number(newArea.width);
+                  if (width > 0) {
+                    this.calendarCellScale = Math.min(1, Math.max(0.72, width / 44));
+                  }
+                })
               },(_:Date|null,i:number)=>i.toString())
             }.padding({left:8,right:8})
               .onTouch((event: TouchEvent) => {
