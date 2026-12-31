@@ -119,6 +119,10 @@ struct Index {
     promptAction.showToast({ message: this.reminderStatus });
   }
   private async requestReminderPermission(): Promise<void> {
+    if (this.isRestoringBackup) {
+      promptAction.showToast({ message: '备份恢复中，请稍后再申请通知权限' });
+      return;
+    }
     try {
       await ReminderScheduler.requestNotificationPermission(this.context);
       this.notificationGranted = await ReminderScheduler.notificationEnabled();
@@ -133,6 +137,7 @@ struct Index {
     }
   }
   private async refreshReminderPermission(): Promise<void> {
+    if (this.isRestoringBackup) return;
     this.notificationGranted = await ReminderScheduler.notificationEnabled();
     if (!this.notificationGranted) {
       this.reminderStatus = '通知未开启；若此前拒绝授权，请到系统设置的应用通知管理中手动开启';
@@ -223,6 +228,10 @@ struct Index {
   }
 
   private async createBackup(): Promise<void> {
+    if (this.isRestoringBackup) {
+      this.backupMessage = '备份恢复中，请稍后再生成备份。';
+      return;
+    }
     try {
       const settings = await ReminderStore.load(this.context);
       this.backupText = ScheduleBackupService.encode(this.config, settings);
