@@ -45,19 +45,25 @@ export class ReminderScheduler {
         (config.endEnabled && config.endMinutesBefore.length > 0);
     });
     if (!enabledConfigs) {
-      await ReminderScheduler.cancelPublished(context);
+      const cancelFailures = await ReminderScheduler.cancelPublished(context);
+      if (cancelFailures > 0) return '提醒已关闭，但仍有 ' + cancelFailures.toString() +
+        ' 条旧提醒未能取消；请稍后刷新重试';
       await ReminderScheduler.clearSignature(context);
       return '提醒设置已保存，当前没有启用的提醒时间';
     }
     if (!(await ReminderScheduler.notificationEnabled())) {
-      await ReminderScheduler.cancelPublished(context);
+      const cancelFailures = await ReminderScheduler.cancelPublished(context);
+      if (cancelFailures > 0) return '通知权限未开启，且有 ' + cancelFailures.toString() +
+        ' 条旧提醒未能取消；请稍后刷新重试';
       await ReminderScheduler.clearSignature(context);
       return '提醒设置已保存，但通知权限未开启';
     }
 
     const plans = ReminderScheduler.buildPlans(schedule, settings);
     if (plans.length === 0) {
-      await ReminderScheduler.cancelPublished(context);
+      const cancelFailures = await ReminderScheduler.cancelPublished(context);
+      if (cancelFailures > 0) return '当前无待触发提醒，但有 ' + cancelFailures.toString() +
+        ' 条旧提醒未能取消；请稍后刷新重试';
       await ReminderScheduler.clearSignature(context);
       return '提醒设置已保存，未来 30 天没有待触发提醒';
     }
@@ -71,7 +77,11 @@ export class ReminderScheduler {
       return '已有 ' + oldIds.length.toString() + ' 条后台提醒处于安排状态';
     }
 
-    await ReminderScheduler.cancelPublished(context);
+    const cancelFailures = await ReminderScheduler.cancelPublished(context);
+    if (cancelFailures > 0) {
+      return '有 ' + cancelFailures.toString() +
+        ' 条旧提醒未能取消，已暂停重新排程以避免重复提醒；请稍后刷新重试';
+    }
     await p.put(SIGNATURE_KEY, signature);
     await p.put(IDS_KEY, '[]');
     await p.flush();
@@ -145,7 +155,7 @@ export class ReminderScheduler {
     await p.flush();
   }
 
-  static async cancelPublished(context: common.UIAbilityContext): Promise<void> {
+  static async cancelPublished(context: common.UIAbilityContext): Promise<number> {
     const p = await preferences.getPreferences(context, { name: STATE_STORE });
     const raw = await p.get(IDS_KEY, '[]');
     let ids: number[] = [];
@@ -156,13 +166,19 @@ export class ReminderScheduler {
           Number.isInteger(id) && id > 0);
       } catch (_) {}
     }
+    const failedIds: number[] = [];
     for (const id of ids) {
       try {
         await reminderAgentManager.cancelReminder(id);
-      } catch (_) {}
+      } catch (_) {
+        // Keep failed IDs so a later refresh can retry instead of losing track
+        // and publishing duplicates over reminders that may still be active.
+        failedIds.push(id);
+      }
     }
-    await p.put(IDS_KEY, '[]');
+    await p.put(IDS_KEY, JSON.stringify(failedIds));
     await p.flush();
+    return failedIds.length;
   }
 
   private static buildPlans(
