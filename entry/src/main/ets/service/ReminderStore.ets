@@ -26,20 +26,30 @@ export class ReminderStore {
       const item = parsed[shiftId];
       if (item === null || typeof item !== 'object' || Array.isArray(item)) return;
       const values = item as Record<string, Object>;
+      const booleanKeys = ['startEnabled', 'endEnabled', 'soundEnabled', 'vibrationEnabled'];
+      booleanKeys.forEach((key: string) => {
+        if (values[key] !== undefined && typeof values[key] !== 'boolean') {
+          throw new Error('提醒配置字段类型异常：' + key + '；原始数据已保留');
+        }
+      });
       const config = new ShiftReminderConfig();
       config.startEnabled = values['startEnabled'] === true;
       config.endEnabled = values['endEnabled'] === true;
       config.soundEnabled = values['soundEnabled'] !== false;
       config.vibrationEnabled = values['vibrationEnabled'] !== false;
-      config.startMinutesBefore = ReminderStore.readMinutes(values['startMinutesBefore']);
-      config.endMinutesBefore = ReminderStore.readMinutes(values['endMinutesBefore']);
+      config.startMinutesBefore = ReminderStore.readMinutesStrict(values['startMinutesBefore'], 'startMinutesBefore');
+      config.endMinutesBefore = ReminderStore.readMinutesStrict(values['endMinutesBefore'], 'endMinutesBefore');
       settings.byShift[shiftId] = config.normalized();
     });
     return settings;
   }
 
-  private static readMinutes(value: Object): number[] {
-    if (!Array.isArray(value)) return [];
+  private static readMinutesStrict(value: Object, field: string): number[] {
+    if (value === undefined) return [];
+    if (!Array.isArray(value) || value.some((minute: Object) =>
+      typeof minute !== 'number' || !Number.isInteger(minute) || minute < 0 || minute > 1440)) {
+      throw new Error('提醒配置分钟列表异常：' + field + '；原始数据已保留');
+    }
     return ReminderModelMinutes(value as number[]);
   }
 
