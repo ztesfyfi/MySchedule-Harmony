@@ -11,17 +11,28 @@ export class ReminderStore {
     const p = await preferences.getPreferences(context, { name: STORE });
     const raw = await p.get(CONFIG_KEY, '{}');
     if (typeof raw !== 'string' || raw.length === 0) return settings;
-    const parsed = JSON.parse(raw) as Record<string, Object>;
+    let parsed: Record<string, Object>;
+    try {
+      const decoded = JSON.parse(raw) as Object;
+      if (decoded === null || typeof decoded !== 'object' || Array.isArray(decoded)) {
+        return settings;
+      }
+      parsed = decoded as Record<string, Object>;
+    } catch (_) {
+      // Keep the original preference payload untouched; treat malformed data as empty.
+      return settings;
+    }
     Object.keys(parsed).forEach((shiftId: string) => {
-      const item = parsed[shiftId] as Record<string, Object>;
-      if (!item || typeof item !== 'object') return;
+      const item = parsed[shiftId];
+      if (item === null || typeof item !== 'object' || Array.isArray(item)) return;
+      const values = item as Record<string, Object>;
       const config = new ShiftReminderConfig();
-      config.startEnabled = item['startEnabled'] === true;
-      config.endEnabled = item['endEnabled'] === true;
-      config.soundEnabled = item['soundEnabled'] !== false;
-      config.vibrationEnabled = item['vibrationEnabled'] !== false;
-      config.startMinutesBefore = ReminderStore.readMinutes(item['startMinutesBefore']);
-      config.endMinutesBefore = ReminderStore.readMinutes(item['endMinutesBefore']);
+      config.startEnabled = values['startEnabled'] === true;
+      config.endEnabled = values['endEnabled'] === true;
+      config.soundEnabled = values['soundEnabled'] !== false;
+      config.vibrationEnabled = values['vibrationEnabled'] !== false;
+      config.startMinutesBefore = ReminderStore.readMinutes(values['startMinutesBefore']);
+      config.endMinutesBefore = ReminderStore.readMinutes(values['endMinutesBefore']);
       settings.byShift[shiftId] = config.normalized();
     });
     return settings;
