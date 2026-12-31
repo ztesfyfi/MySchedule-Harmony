@@ -3,6 +3,9 @@ import { common } from '@kit.AbilityKit';
 import { DayOverride, ScheduleConfig, ScheduleDate, Shift } from '../model/ScheduleModel';
 import { ScheduleStore } from '../service/ScheduleStore';
 import { HkoLunarCalendar } from '../service/HkoLunarCalendar';
+import { ReminderSettings, ShiftReminderConfig } from '../model/ReminderModel';
+import { ReminderStore } from '../service/ReminderStore';
+import { ReminderScheduler } from '../service/ReminderScheduler';
 
 @Entry
 @Component
@@ -23,6 +26,14 @@ struct Index {
   @State private calendarCellScale: number = 1;
   @State private lunarDates: Record<string, string> = {};
   @State private scheduleReadOnlyWarning: string = '';
+  @State private reminderSettings: ReminderSettings = new ReminderSettings();
+  @State private notificationGranted: boolean = false;
+  @State private reminderStatus: string = '';
+  @State private showReminderEditor: boolean = false;
+  @State private reminderEditShiftId: string = '';
+  @State private reminderEditStart: boolean = true;
+  @State private reminderEditIndex: number = -1;
+  @State private reminderMinutesText: string = '';
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
   private weekdays: string[] = ['日','一','二','三','四','五','六'];
   private colors: string[] = this.createPalette();
@@ -55,8 +66,120 @@ struct Index {
   aboutToAppear(): void { this.initialize(); }
   private async initialize(): Promise<void> {
     await this.restore();
+    try {
+      this.reminderSettings = await ReminderStore.load(this.context);
+    } catch (error) {
+      this.reminderStatus = '提醒配置读取失败，已保留原数据：' + String(error);
+    }
+    this.notificationGranted = await ReminderScheduler.notificationEnabled();
+    if (this.scheduleReadOnlyWarning.length === 0) {
+      try {
+        this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+        this.reminderSettings = await ReminderStore.load(this.context);
+      } catch (error) {
+        this.reminderStatus = '提醒初始化失败，排班数据未受影响：' + String(error);
+      }
+    }
     this.lunarDates = await HkoLunarCalendar.load(this.context);
     this.lunarDates = await HkoLunarCalendar.fetchMonth(this.context, this.month, this.lunarDates);
+  }
+  private async saveShiftReminder(shiftId: string, config: ShiftReminderConfig): Promise<void> {
+    try {
+      const validIds = this.config.shifts.map((shift: Shift) => shift.id);
+      await ReminderStore.save(this.context, shiftId, config.normalized(), validIds);
+      this.reminderSettings = await ReminderStore.load(this.context);
+      try {
+        this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+      } catch (error) {
+        this.reminderStatus = '提醒设置已保存，但系统安排失败：' + String(error);
+      }
+      promptAction.showToast({ message: this.reminderStatus });
+    } catch (error) {
+      promptAction.showToast({ message: '提醒设置保存失败：' + String(error) });
+    }
+  }
+  private async requestReminderPermission(): Promise<void> {
+    try {
+      await ReminderScheduler.requestNotificationPermission(this.context);
+      this.notificationGranted = await ReminderScheduler.notificationEnabled();
+      if (this.notificationGranted) {
+        this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+      } else {
+        this.reminderStatus = '通知权限仍未开启，请在系统设置中允许通知';
+      }
+    } catch (error) {
+      this.notificationGranted = await ReminderScheduler.notificationEnabled();
+      this.reminderStatus = '通知授权未完成：' + String(error);
+    }
+  }
+  private async refreshReminderPermission(): Promise<void> {
+    this.notificationGranted = await ReminderScheduler.notificationEnabled();
+    if (this.notificationGranted) {
+      this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+    } else {
+      this.reminderStatus = '通知未开启；若此前拒绝授权，请到系统设置的应用通知管理中手动开启';
+    }
+  }
+  private openReminderEditor(shiftId: string, isStart: boolean, index: number): void {
+    const config = this.reminderSettings.forShift(shiftId);
+    const values = isStart ? config.startMinutesBefore : config.endMinutesBefore;
+    this.reminderEditShiftId = shiftId;
+    this.reminderEditStart = isStart;
+    this.reminderEditIndex = index;
+    this.reminderMinutesText = index >= 0 && index < values.length ? values[index].toString() : '';
+    this.showReminderEditor = true;
+  }
+  private async commitReminderMinute(): Promise<void> {
+    if (!/^\d{1,4}$/.test(this.reminderMinutesText)) {
+      promptAction.showToast({ message: '请填写 0–1440 的提前分钟数' });
+      return;
+    }
+    const minutes = Number(this.reminderMinutesText);
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
+      promptAction.showToast({ message: '提前分钟数必须在 0–1440 之间' });
+      return;
+    }
+    const current = this.reminderSettings.forShift(this.reminderEditShiftId);
+    const updated = new ShiftReminderConfig();
+    updated.startEnabled = current.startEnabled;
+    updated.endEnabled = current.endEnabled;
+    updated.startMinutesBefore = [...current.startMinutesBefore];
+    updated.endMinutesBefore = [...current.endMinutesBefore];
+    updated.soundEnabled = current.soundEnabled;
+    updated.vibrationEnabled = current.vibrationEnabled;
+    const values = this.reminderEditStart ? updated.startMinutesBefore : updated.endMinutesBefore;
+    if (this.reminderEditIndex >= 0 && this.reminderEditIndex < values.length) {
+      values[this.reminderEditIndex] = minutes;
+    } else {
+      values.push(minutes);
+    }
+    const normalized = updated.normalized();
+    this.showReminderEditor = false;
+    await this.saveShiftReminder(this.reminderEditShiftId, normalized);
+  }
+  private async removeReminderMinute(shiftId: string, isStart: boolean, index: number): Promise<void> {
+    const current = this.reminderSettings.forShift(shiftId);
+    const updated = new ShiftReminderConfig();
+    updated.startEnabled = current.startEnabled;
+    updated.endEnabled = current.endEnabled;
+    updated.startMinutesBefore = [...current.startMinutesBefore];
+    updated.endMinutesBefore = [...current.endMinutesBefore];
+    updated.soundEnabled = current.soundEnabled;
+    updated.vibrationEnabled = current.vibrationEnabled;
+    const values = isStart ? updated.startMinutesBefore : updated.endMinutesBefore;
+    if (index >= 0 && index < values.length) values.splice(index, 1);
+    await this.saveShiftReminder(shiftId, updated.normalized());
+  }
+  private async toggleReminder(shiftId: string, isStart: boolean): Promise<void> {
+    const current = this.reminderSettings.forShift(shiftId);
+    const updated = new ShiftReminderConfig();
+    updated.startEnabled = isStart ? !current.startEnabled : current.startEnabled;
+    updated.endEnabled = isStart ? current.endEnabled : !current.endEnabled;
+    updated.startMinutesBefore = [...current.startMinutesBefore];
+    updated.endMinutesBefore = [...current.endMinutesBefore];
+    updated.soundEnabled = current.soundEnabled;
+    updated.vibrationEnabled = current.vibrationEnabled;
+    await this.saveShiftReminder(shiftId, updated.normalized());
   }
   private async changeMonth(offset: number): Promise<void> {
     this.month = new Date(this.month.getFullYear(), this.month.getMonth() + offset, 1);
@@ -77,6 +200,12 @@ struct Index {
       return;
     }
     await ScheduleStore.save(this.context,this.config);
+    try {
+      this.reminderStatus = await ReminderScheduler.reschedule(this.context,this.config);
+      this.reminderSettings = await ReminderStore.load(this.context);
+    } catch (error) {
+      this.reminderStatus = '排班已保存，但提醒更新失败：' + String(error);
+    }
   }
   private cloneConfig(): ScheduleConfig {
     const c=new ScheduleConfig();
@@ -479,6 +608,96 @@ struct Index {
             },(s:Shift)=>s.id)
           }.padding(16)
         }.layoutWeight(1)
+      } else if (this.activeTab === 2) {
+        Scroll() {
+          Column({space:12}) {
+            Text('排班提醒').fontSize(20).fontWeight(FontWeight.Bold).fontColor('#182230')
+            Column({space:8}) {
+              Text(this.notificationGranted ? '通知权限已开启' : '通知权限未开启')
+                .fontSize(14).fontWeight(FontWeight.Bold)
+                .fontColor(this.notificationGranted ? '#16803C' : '#B42318')
+              Text('使用鸿蒙后台代理提醒，应用退出后由系统负责触发。系统最多保留 30 条有效提醒。若拒绝通知授权，请到系统设置中手动开启。')
+                .fontSize(11).fontColor('#667085')
+              if (!this.notificationGranted) {
+                Button('申请通知权限').width('100%').backgroundColor('#3478F6').fontColor('#FFFFFF')
+                  .onClick(()=>this.requestReminderPermission())
+              } else {
+                Button('刷新提醒状态').width('100%').backgroundColor('#EDF2FA').fontColor('#344054')
+                  .onClick(()=>this.refreshReminderPermission())
+              }
+              Text(this.reminderStatus).fontSize(11).fontColor('#667085')
+            }.width('100%').padding(14).backgroundColor('#FFFFFF').borderRadius(12)
+            Text('每个班次分别设置上班和下班提醒。提前时间可设为 0–1440 分钟，0 表示到点提醒。')
+              .fontSize(11).fontColor('#667085')
+            ForEach(this.config.shifts,(s:Shift)=>{
+              Column({space:8}) {
+                Row() {
+                  Column({space:3}) {
+                    Text(s.name).fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
+                    Text(s.startTime.length>0?s.startTime+' - '+s.endTime:'该班次没有上下班时间')
+                      .fontSize(11).fontColor('#98A2B3')
+                  }.layoutWeight(1)
+                  Text(s.startTime.length>0?'可设置':'不可提醒')
+                    .fontSize(10).fontColor(s.startTime.length>0?'#16803C':'#98A2B3')
+                }
+                if (s.startTime.length>0 && s.endTime.length>0) {
+                  const reminder = this.reminderSettings.forShift(s.id);
+                  Row() {
+                    Text('上班提醒').fontSize(13).fontWeight(FontWeight.Medium).fontColor('#344054')
+                    Blank()
+                    Button(reminder.startEnabled?'已开启':'已关闭').height(28).fontSize(11)
+                      .backgroundColor(reminder.startEnabled?'#E7F6EC':'#EDF2FA')
+                      .fontColor(reminder.startEnabled?'#16803C':'#667085')
+                      .onClick(()=>this.toggleReminder(s.id,true))
+                  }
+                  ForEach(reminder.startMinutesBefore,(minutes:number,index:number)=>{
+                    Row() {
+                      Text(minutes===0?'上班时提醒':'上班前 '+minutes.toString()+' 分钟')
+                        .fontSize(12).fontColor('#344054').layoutWeight(1)
+                      Button('修改').height(26).fontSize(10).backgroundColor('#EDF2FA').fontColor('#344054')
+                        .onClick(()=>this.openReminderEditor(s.id,true,index))
+                      Button('删除').height(26).fontSize(10).margin({left:5})
+                        .backgroundColor('#FFF0F0').fontColor('#D94848')
+                        .onClick(()=>this.removeReminderMinute(s.id,true,index))
+                    }
+                  },(minutes:number,index:number)=>index.toString())
+                  Button('＋ 添加上班提醒时间').width('100%').height(30).fontSize(11)
+                    .backgroundColor('#F2F6FF').fontColor('#3478F6')
+                    .onClick(()=>this.openReminderEditor(s.id,true,-1))
+                  Divider().color('#EEF1F5')
+                  Row() {
+                    Text('下班提醒').fontSize(13).fontWeight(FontWeight.Medium).fontColor('#344054')
+                    Blank()
+                    Button(reminder.endEnabled?'已开启':'已关闭').height(28).fontSize(11)
+                      .backgroundColor(reminder.endEnabled?'#E7F6EC':'#EDF2FA')
+                      .fontColor(reminder.endEnabled?'#16803C':'#667085')
+                      .onClick(()=>this.toggleReminder(s.id,false))
+                  }
+                  ForEach(reminder.endMinutesBefore,(minutes:number,index:number)=>{
+                    Row() {
+                      Text(minutes===0?'下班时提醒':'下班前 '+minutes.toString()+' 分钟')
+                        .fontSize(12).fontColor('#344054').layoutWeight(1)
+                      Button('修改').height(26).fontSize(10).backgroundColor('#EDF2FA').fontColor('#344054')
+                        .onClick(()=>this.openReminderEditor(s.id,false,index))
+                      Button('删除').height(26).fontSize(10).margin({left:5})
+                        .backgroundColor('#FFF0F0').fontColor('#D94848')
+                        .onClick(()=>this.removeReminderMinute(s.id,false,index))
+                    }
+                  },(minutes:number,index:number)=>index.toString())
+                  Button('＋ 添加下班提醒时间').width('100%').height(30).fontSize(11)
+                    .backgroundColor('#F2F6FF').fontColor('#3478F6')
+                    .onClick(()=>this.openReminderEditor(s.id,false,-1))
+                  Divider().color('#EEF1F5')
+                  Text('声音和震动由鸿蒙系统通知通道控制；当前后台代理提醒 API 不支持按班次独立设置这两项。')
+                    .fontSize(10).fontColor('#98A2B3')
+                    .fontSize(10).fontColor('#98A2B3')
+                }
+              }.width('100%').padding(14).backgroundColor('#FFFFFF').borderRadius(12)
+            },(s:Shift)=>s.id)
+            Text('提醒依据实际循环班表和单日调整计算；跨午夜班次的下班提醒按次日时间处理。')
+              .fontSize(11).fontColor('#667085')
+          }.padding(16)
+        }.layoutWeight(1)
       } else if (this.activeTab === 3) {
         Scroll() {
           Column({space:14}) {
@@ -509,10 +728,31 @@ struct Index {
         }.layoutWeight(1)
       } else {
         Column() {
-          Text(this.activeTab === 2 ? '提醒' : '我的').fontSize(22).fontWeight(FontWeight.Bold)
-          Text(this.activeTab === 2 ? '鸿蒙提醒功能仍在开发中' : '设置页面将在后续版本完善')
+          Text('我的').fontSize(22).fontWeight(FontWeight.Bold)
+          Text('设置页面将在后续版本完善')
             .fontSize(13).fontColor('#98A2B3').margin({top:12})
         }.layoutWeight(1).width('100%').justifyContent(FlexAlign.Center)
+      }
+      if (this.showReminderEditor) {
+        Column({space:12}) {
+          Text(this.reminderEditIndex < 0 ? '添加提醒时间' : '修改提醒时间')
+            .fontSize(16).fontWeight(FontWeight.Bold).fontColor('#182230')
+          Text(this.reminderEditStart?'上班前提前多少分钟提醒？':'下班前提前多少分钟提醒？')
+            .fontSize(12).fontColor('#667085')
+          TextInput({text:this.reminderMinutesText,placeholder:'0–1440'})
+            .type(InputType.Number).width('100%')
+            .onChange((value:string)=>this.reminderMinutesText=value)
+          Text('填写 0 表示到达上下班时间时提醒，最大 1440 分钟。')
+            .fontSize(10).fontColor('#98A2B3')
+          Row() {
+            Button('取消').backgroundColor('#EDF2FA').fontColor('#344054')
+              .onClick(()=>this.showReminderEditor=false)
+            Blank()
+            Button('保存').backgroundColor('#3478F6').fontColor('#FFFFFF')
+              .onClick(()=>this.commitReminderMinute())
+          }
+        }.padding(18).width('86%').backgroundColor('#FFFFFF').borderRadius(16)
+          .position({x:'7%',y:'28%'})
       }
       if(this.showDayShiftPicker) {
         Column({space:10}) {
