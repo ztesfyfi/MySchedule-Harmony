@@ -607,11 +607,11 @@ struct Index {
     }
 
     const remainingShifts = previousSchedule.shifts.filter((shift: Shift) => shift.id !== id);
-    if (!remainingShifts.some((shift: Shift) => shift.id === replacementId)) {
+    const replacement = remainingShifts.find((shift: Shift) => shift.id === replacementId);
+    if (replacement === undefined) {
       promptAction.showToast({ message: '替代班次已不存在，请刷新后重试' });
       return;
     }
-    const replacement = remainingShifts.find((shift: Shift) => shift.id === replacementId);
     const nextSchedule = new ScheduleConfig();
     nextSchedule.anchorDate = previousSchedule.anchorDate;
     nextSchedule.cycleDaysLimit = previousSchedule.cycleDaysLimit;
