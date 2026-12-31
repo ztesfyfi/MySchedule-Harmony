@@ -88,19 +88,30 @@ struct Index {
     this.lunarDates = await HkoLunarCalendar.fetchMonth(this.context, this.month, this.lunarDates);
   }
   private async saveShiftReminder(shiftId: string, config: ShiftReminderConfig): Promise<void> {
+    const validIds = this.config.shifts.map((shift: Shift) => shift.id);
     try {
-      const validIds = this.config.shifts.map((shift: Shift) => shift.id);
       await ReminderStore.save(this.context, shiftId, config.normalized(), validIds);
-      this.reminderSettings = await ReminderStore.load(this.context);
-      try {
-        this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
-      } catch (error) {
-        this.reminderStatus = '提醒设置已保存，但系统安排失败：' + String(error);
-      }
-      promptAction.showToast({ message: this.reminderStatus });
     } catch (error) {
-      promptAction.showToast({ message: '提醒设置保存失败：' + String(error) });
+      this.reminderStatus = '提醒设置保存失败，原配置未确认更改：' + String(error);
+      promptAction.showToast({ message: this.reminderStatus });
+      return;
     }
+
+    let reloadWarning = '';
+    try {
+      this.reminderSettings = await ReminderStore.load(this.context);
+    } catch (error) {
+      // The write has already completed; do not misreport a subsequent read
+      // failure as a failed save or revert the user's visible configuration.
+      reloadWarning = '；配置已写入，但界面重新读取失败：' + String(error);
+    }
+    try {
+      this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+    } catch (error) {
+      this.reminderStatus = '提醒配置已保存，但系统后台提醒同步失败：' + String(error);
+    }
+    this.reminderStatus += reloadWarning;
+    promptAction.showToast({ message: this.reminderStatus });
   }
   private async requestReminderPermission(): Promise<void> {
     try {
@@ -118,10 +129,14 @@ struct Index {
   }
   private async refreshReminderPermission(): Promise<void> {
     this.notificationGranted = await ReminderScheduler.notificationEnabled();
-    if (this.notificationGranted) {
-      this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
-    } else {
+    if (!this.notificationGranted) {
       this.reminderStatus = '通知未开启；若此前拒绝授权，请到系统设置的应用通知管理中手动开启';
+      return;
+    }
+    try {
+      this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+    } catch (error) {
+      this.reminderStatus = '通知权限已开启，但系统后台提醒同步失败：' + String(error);
     }
   }
   private openReminderEditor(shiftId: string, isStart: boolean, index: number): void {
