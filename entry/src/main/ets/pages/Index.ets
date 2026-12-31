@@ -88,10 +88,14 @@ struct Index {
       const validIds = this.config.shifts.map((shift: Shift) => shift.id);
       await ReminderStore.save(this.context, shiftId, config.normalized(), validIds);
       this.reminderSettings = await ReminderStore.load(this.context);
-      this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+      try {
+        this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+      } catch (error) {
+        this.reminderStatus = '提醒设置已保存，但系统安排失败：' + String(error);
+      }
       promptAction.showToast({ message: this.reminderStatus });
     } catch (error) {
-      promptAction.showToast({ message: '提醒保存失败：' + String(error) });
+      promptAction.showToast({ message: '提醒设置保存失败：' + String(error) });
     }
   }
   private async requestReminderPermission(): Promise<void> {
