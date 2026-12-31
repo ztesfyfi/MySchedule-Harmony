@@ -1182,7 +1182,7 @@ struct Index {
             Column().width(5).height(28).backgroundColor('#B8C0CC').borderRadius(3)
             Text('未排班').fontSize(14).fontColor('#344054')
             Blank()
-            if(this.shift(this.selected).id===ScheduleDate.UNASSIGNED_SHIFT_ID) Text('当前').fontSize(11).fontColor('#3478F6')
+            if(this.shift(this.selected).id==='none') Text('当前').fontSize(11).fontColor('#3478F6')
           }.width('100%').padding(8).backgroundColor('#F5F7FA').borderRadius(8)
             .onClick(()=>this.replaceSelectedShift(ScheduleDate.UNASSIGNED_SHIFT_ID))
           Button('恢复循环自动排班').width('100%').backgroundColor('#EDF2FA').fontColor('#344054')
