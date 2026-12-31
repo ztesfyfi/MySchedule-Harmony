@@ -261,6 +261,7 @@ struct Index {
       return;
     }
     this.isRestoringBackup = true;
+    const releaseMutation = await ScheduleMutationCoordinator.acquire();
     // Block new foreground refills and wait for any already queued reminder
     // mutation before taking the rollback snapshot or writing restored data.
     await ReminderScheduler.beginBackupRestore();
@@ -271,6 +272,7 @@ struct Index {
       previousReminders = await ReminderStore.load(this.context);
     } catch (error) {
       ReminderScheduler.endBackupRestore();
+      releaseMutation();
       this.isRestoringBackup = false;
       this.backupMessage = '读取当前数据失败，已取消恢复：' + String(error);
       return;
@@ -335,6 +337,7 @@ struct Index {
       promptAction.showToast({ message: '备份恢复失败，已尝试回滚' });
     } finally {
       ReminderScheduler.endBackupRestore();
+      releaseMutation();
       this.isRestoringBackup = false;
     }
   }
