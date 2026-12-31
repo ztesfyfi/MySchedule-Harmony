@@ -148,16 +148,19 @@ struct Index {
   }
   private async refreshReminderPermission(): Promise<void> {
     if (this.isRestoringBackup) return;
-    this.notificationGranted = await ReminderScheduler.notificationEnabled();
-    if (!this.notificationGranted) {
-      this.reminderStatus = '通知未开启；若此前拒绝授权，请到系统设置的应用通知管理中手动开启';
-      return;
-    }
+    const releaseMutation = await ScheduleMutationCoordinator.acquire();
     try {
-      this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
-    } catch (error) {
-      this.reminderStatus = '通知权限已开启，但系统后台提醒同步失败：' + String(error);
-    }
+      if (this.isRestoringBackup) return;
+      this.notificationGranted = await ReminderScheduler.notificationEnabled();
+      if (!this.notificationGranted) {
+        this.reminderStatus = '通知未开启；若此前拒绝授权，请到系统设置的应用通知管理中手动开启';
+        return;
+      }
+      try {
+        this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+      } catch (error) {
+        this.reminderStatus = '通知权限已开启，但系统后台提醒同步失败：' + String(error);
+      }
     } finally {
       releaseMutation();
     }
