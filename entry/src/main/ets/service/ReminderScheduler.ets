@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { notificationManager } from '@kit.NotificationKit';
 import { reminderAgentManager } from '@kit.BackgroundTasksKit';
-import { ScheduleConfig, ScheduleDate, Shift } from '../model/ScheduleModel';
+import { DayOverride, ScheduleConfig, ScheduleDate, Shift } from '../model/ScheduleModel';
 import { ReminderSettings, ShiftReminderConfig } from '../model/ReminderModel';
 import { ReminderStore } from './ReminderStore';
 
@@ -20,6 +20,9 @@ interface ReminderPlan {
 }
 
 export class ReminderScheduler {
+  // Serialize all reminder mutations so foreground refill, settings edits and
+  // schedule changes cannot cancel or overwrite one another's published IDs.
+  private static syncQueue: Promise<void> = Promise.resolve();
   static async notificationEnabled(): Promise<boolean> {
     try {
       return await notificationManager.isNotificationEnabled();
@@ -32,7 +35,29 @@ export class ReminderScheduler {
     await notificationManager.requestEnableNotification(context);
   }
 
-  static async reschedule(
+  static reschedule(
+    context: common.UIAbilityContext,
+    schedule: ScheduleConfig
+  ): Promise<string> {
+    // Snapshot mutable UI state before waiting in the queue. A later edit must
+    // not change the schedule that this invocation was asked to publish.
+    const snapshot = new ScheduleConfig();
+    snapshot.schemaVersion = schedule.schemaVersion;
+    snapshot.anchorDate = schedule.anchorDate;
+    snapshot.cycleDaysLimit = schedule.cycleDaysLimit;
+    snapshot.cycleShiftIds = [...schedule.cycleShiftIds];
+    snapshot.shifts = schedule.shifts.map((shift: Shift) =>
+      new Shift(shift.id, shift.name, shift.startTime, shift.endTime, shift.color));
+    snapshot.overrides = schedule.overrides.map((item: DayOverride) =>
+      new DayOverride(item.dateKey, item.shiftId));
+
+    const run = ReminderScheduler.syncQueue.then(() =>
+      ReminderScheduler.performReschedule(context, snapshot));
+    ReminderScheduler.syncQueue = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  private static async performReschedule(
     context: common.UIAbilityContext,
     schedule: ScheduleConfig
   ): Promise<string> {
