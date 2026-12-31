@@ -216,7 +216,10 @@ struct Index {
     return status.includes('未能取消') ||
       status.includes('发布失败') ||
       status.includes('已暂停重新排程') ||
-      status.includes('记录写入也失败');
+      status.includes('记录写入也失败') ||
+      status.includes('通知权限未开启') ||
+      status.includes('通知未开启') ||
+      status.includes('另有 ');
   }
 
   private async createBackup(): Promise<void> {
