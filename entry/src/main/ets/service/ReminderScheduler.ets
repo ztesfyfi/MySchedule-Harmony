@@ -141,7 +141,7 @@ export class ReminderScheduler {
 
   private static async clearSignature(context: common.UIAbilityContext): Promise<void> {
     const p = await preferences.getPreferences(context, { name: STATE_STORE });
-    await p.delete(SIGNATURE_KEY);
+    await p.put(SIGNATURE_KEY, '');
     await p.flush();
   }
 
