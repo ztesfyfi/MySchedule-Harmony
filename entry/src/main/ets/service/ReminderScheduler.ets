@@ -158,14 +158,21 @@ export class ReminderScheduler {
   private static async readPublishedIds(context: common.UIAbilityContext): Promise<number[]> {
     const p = await preferences.getPreferences(context, { name: STATE_STORE });
     const raw = await p.get(IDS_KEY, '[]');
-    if (typeof raw !== 'string') return [];
-    try {
-      const parsed = JSON.parse(raw) as number[];
-      return Array.isArray(parsed) ? parsed.filter((id: number) =>
-        Number.isInteger(id) && id > 0) : [];
-    } catch (_) {
-      return [];
+    if (typeof raw !== 'string') {
+      throw new Error('后台提醒 ID 记录类型异常；已暂停重排以避免重复提醒');
     }
+    let parsed: Object;
+    try {
+      parsed = JSON.parse(raw) as Object;
+    } catch (_) {
+      throw new Error('后台提醒 ID 记录损坏；已暂停重排以避免重复提醒');
+    }
+    if (!Array.isArray(parsed) || parsed.some((id: Object) =>
+      typeof id !== 'number' || !Number.isInteger(id) || id <= 0) ||
+      new Set(parsed as number[]).size !== parsed.length) {
+      throw new Error('后台提醒 ID 列表无效；已暂停重排以避免重复提醒');
+    }
+    return parsed as number[];
   }
 
   private static async clearSignature(context: common.UIAbilityContext): Promise<void> {
@@ -176,15 +183,9 @@ export class ReminderScheduler {
 
   static async cancelPublished(context: common.UIAbilityContext): Promise<number> {
     const p = await preferences.getPreferences(context, { name: STATE_STORE });
-    const raw = await p.get(IDS_KEY, '[]');
-    let ids: number[] = [];
-    if (typeof raw === 'string') {
-      try {
-        const parsed = JSON.parse(raw) as number[];
-        if (Array.isArray(parsed)) ids = parsed.filter((id: number) =>
-          Number.isInteger(id) && id > 0);
-      } catch (_) {}
-    }
+    // Never erase a damaged ID ledger: doing so could orphan system reminders
+    // and allow a later refill to publish duplicates.
+    const ids = await ReminderScheduler.readPublishedIds(context);
     const failedIds: number[] = [];
     for (const id of ids) {
       try {
