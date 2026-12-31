@@ -24,6 +24,7 @@ struct Index {
   @State private durationText: string = '365';
   @State private touchStartX: number = 0;
   @State private lunarDates: Record<string, string> = {};
+  @State private scheduleReadOnlyWarning: string = '';
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
   private weekdays: string[] = ['日','一','二','三','四','五','六'];
   private colors: string[] = ['#4F8EF7','#8B72D9','#39A987','#F29D49','#E56B8A','#26A6A1','#64748B','#D6A62C'];
@@ -95,10 +96,21 @@ struct Index {
     await this.fetchHkoMonth(this.month);
   }
   private async restore(): Promise<void> {
-    this.config = await ScheduleStore.load(this.context);
-    this.durationText = this.config.cycleDaysLimit.toString();
+    try {
+      this.config = await ScheduleStore.load(this.context);
+      this.durationText = this.config.cycleDaysLimit.toString();
+      this.scheduleReadOnlyWarning = '';
+    } catch (error) {
+      this.scheduleReadOnlyWarning = '排班数据读取失败，已进入只读保护。请勿清除应用数据，保留现有数据并联系反馈。' + String(error);
+    }
   }
-  private async save(): Promise<void> { await ScheduleStore.save(this.context,this.config); }
+  private async save(): Promise<void> {
+    if (this.scheduleReadOnlyWarning.length>0) {
+      promptAction.showToast({message:'排班数据异常，当前为只读保护，未覆盖原数据'});
+      return;
+    }
+    await ScheduleStore.save(this.context,this.config);
+  }
   private cloneConfig(): ScheduleConfig {
     const c=new ScheduleConfig();
     c.anchorDate=this.config.anchorDate;
@@ -251,6 +263,11 @@ struct Index {
         Button('设置循环班表').height(30).fontSize(11).margin({left:6}).backgroundColor('#3478F6').fontColor('#FFFFFF')
           .onClick(()=>this.showCycleSettings=!this.showCycleSettings)
       }.width('100%').padding({left:12,right:12,top:12,bottom:3})
+
+      if(this.scheduleReadOnlyWarning.length>0) {
+        Text(this.scheduleReadOnlyWarning).fontSize(12).fontColor('#B42318')
+          .backgroundColor('#FEE4E2').padding(10).margin({left:12,right:12,bottom:6})
+      }
 
       if(this.activeTab===0) {
         Scroll() {
