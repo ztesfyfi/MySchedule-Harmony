@@ -58,6 +58,7 @@ export class ScheduleBackupService {
     schedule.cycleDaysLimit = data['durationDays'] as number;
     const shifts: Shift[] = [];
     const ids = new Set<string>();
+    const names = new Set<string>();
     (data['shifts'] as Object[]).forEach((entry: Object) => {
       if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
         throw new Error('备份班次结构异常');
@@ -65,6 +66,8 @@ export class ScheduleBackupService {
       const item = entry as Record<string, Object>;
       if (typeof item['id'] !== 'string' || item['id'].length === 0 || ids.has(item['id'] as string) ||
         typeof item['name'] !== 'string' || (item['name'] as string).trim().length === 0 ||
+        (item['name'] as string).length > 20 || (item['name'] as string).includes(',') ||
+        (item['name'] as string).includes('\n') || names.has(item['name'] as string) ||
         typeof item['start'] !== 'string' || typeof item['end'] !== 'string' ||
         typeof item['color'] !== 'number' || !Number.isInteger(item['color'])) {
         throw new Error('备份班次字段无效');
@@ -73,6 +76,7 @@ export class ScheduleBackupService {
       shifts.push(new Shift(item['id'] as string, item['name'] as string,
         item['start'] as string, item['end'] as string, '#' + color));
       ids.add(item['id'] as string);
+      names.add(item['name'] as string);
     });
     schedule.shifts = shifts;
     schedule.cycleShiftIds = data['cycle'] as string[];
