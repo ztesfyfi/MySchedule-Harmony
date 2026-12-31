@@ -198,6 +198,17 @@ struct Index {
       promptAction.showToast({message:'班次名称已存在'});
       return;
     }
+    const hasStart = this.newStart.trim().length > 0;
+    const hasEnd = this.newEnd.trim().length > 0;
+    const validTime = (value: string): boolean => /^([01]\\d|2[0-3]):[0-5]\\d$/.test(value);
+    if (hasStart !== hasEnd || (hasStart && (!validTime(this.newStart) || !validTime(this.newEnd)))) {
+      promptAction.showToast({message:'请填写有效的开始和结束时间'});
+      return;
+    }
+    if (hasStart && this.newStart === this.newEnd) {
+      promptAction.showToast({message:'开始和结束时间不能相同，请调整其中一个时间'});
+      return;
+    }
     const isEditing=this.editingShiftId.length>0;
     if(isEditing) {
       const target=this.config.shifts.find((s:Shift)=>s.id===this.editingShiftId);
