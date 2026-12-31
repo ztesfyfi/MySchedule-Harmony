@@ -33,11 +33,11 @@ export class ScheduleDate {
   }
   static shiftFor(date: Date,c: ScheduleConfig): Shift {
     const key=ScheduleDate.key(date);
-    const override=c.overrides.find((x: DayOverride)=>x.dateKey===key);
     const dayOffset=ScheduleDate.distance(new Date(c.anchorDate+'T00:00:00'),date);
-    if (!override && (dayOffset<0 || dayOffset>=c.cycleDaysLimit)) {
+    if (dayOffset<0 || dayOffset>=c.cycleDaysLimit) {
       return new Shift('none','未排班','','','#B8C0CC');
     }
+    const override=c.overrides.find((x: DayOverride)=>x.dateKey===key);
     const n=c.cycleShiftIds.length;
     if (n===0) return new Shift('none','未排班','','','#B8C0CC');
     const idx=((dayOffset%n)+n)%n;
