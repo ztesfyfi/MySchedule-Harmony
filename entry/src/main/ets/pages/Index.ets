@@ -683,18 +683,8 @@ struct Index {
                     .backgroundColor('#F2F6FF').fontColor('#3478F6')
                     .onClick(()=>this.openReminderEditor(s.id,false,-1))
                   Divider().color('#EEF1F5')
-                  Row() {
-                    Text('声音偏好').fontSize(12).fontColor('#344054')
-                    Blank()
-                    Button(reminder.soundEnabled?'开启':'关闭').height(26).fontSize(10)
-                      .backgroundColor('#EDF2FA').fontColor('#344054')
-                      .onClick(()=>this.toggleReminderPreference(s.id,true))
-                    Text('震动偏好').fontSize(12).margin({left:10}).fontColor('#344054')
-                    Button(reminder.vibrationEnabled?'开启':'关闭').height(26).fontSize(10)
-                      .backgroundColor('#EDF2FA').fontColor('#344054')
-                      .onClick(()=>this.toggleReminderPreference(s.id,false))
-                  }
-                  Text('声音和震动偏好已保存；实际提示方式还受鸿蒙系统通知设置及代理提醒能力限制。')
+                  Text('声音和震动由鸿蒙系统通知通道控制；当前后台代理提醒 API 不支持按班次独立设置这两项。')
+                    .fontSize(10).fontColor('#98A2B3')
                     .fontSize(10).fontColor('#98A2B3')
                 }
               }.width('100%').padding(14).backgroundColor('#FFFFFF').borderRadius(12)
