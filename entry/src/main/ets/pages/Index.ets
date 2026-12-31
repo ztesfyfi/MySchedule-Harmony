@@ -68,10 +68,8 @@ struct Index {
     await this.restore();
     this.reminderSettings = await ReminderStore.load(this.context);
     this.notificationGranted = await ReminderScheduler.notificationEnabled();
-    if (this.notificationGranted && this.scheduleReadOnlyWarning.length === 0) {
+    if (this.scheduleReadOnlyWarning.length === 0) {
       this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
-    } else if (!this.notificationGranted) {
-      this.reminderStatus = '通知权限未开启，已保存的提醒暂未发布';
     }
     this.lunarDates = await HkoLunarCalendar.load(this.context);
     this.lunarDates = await HkoLunarCalendar.fetchMonth(this.context, this.month, this.lunarDates);
@@ -111,6 +109,10 @@ struct Index {
     this.showReminderEditor = true;
   }
   private async commitReminderMinute(): Promise<void> {
+    if (!/^\\d{1,4}$/.test(this.reminderMinutesText)) {
+      promptAction.showToast({ message: '请填写 0–1440 的提前分钟数' });
+      return;
+    }
     const minutes = Number(this.reminderMinutesText);
     if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
       promptAction.showToast({ message: '提前分钟数必须在 0–1440 之间' });
