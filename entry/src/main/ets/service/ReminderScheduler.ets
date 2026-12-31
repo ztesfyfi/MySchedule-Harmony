@@ -1,0 +1,190 @@
+import { common } from '@kit.AbilityKit';
+import { preferences } from '@kit.ArkData';
+import { notificationManager } from '@kit.NotificationKit';
+import { reminderAgentManager } from '@kit.BackgroundTasksKit';
+import { DayOverride, ScheduleConfig, ScheduleDate, Shift } from '../model/ScheduleModel';
+import { ReminderSettings, ShiftReminderConfig } from '../model/ReminderModel';
+import { ReminderStore } from './ReminderStore';
+
+const STATE_STORE = 'shift_reminder_state';
+const IDS_KEY = 'published_reminder_ids';
+const HORIZON_DAYS = 30;
+const MAX_ACTIVE_REMINDERS = 30;
+
+interface ReminderPlan {
+  key: string;
+  triggerAt: Date;
+  title: string;
+  content: string;
+}
+
+export class ReminderScheduler {
+  static async notificationEnabled(): Promise<boolean> {
+    try {
+      return await notificationManager.isNotificationEnabled();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static async requestNotificationPermission(context: common.UIAbilityContext): Promise<void> {
+    await notificationManager.requestEnableNotification(context);
+  }
+
+  static async openNotificationSettings(context: common.UIAbilityContext): Promise<void> {
+    await notificationManager.openNotificationSettings(context);
+  }
+
+  static async reschedule(
+    context: common.UIAbilityContext,
+    schedule: ScheduleConfig
+  ): Promise<string> {
+    const settings = await ReminderStore.load(context);
+    const validIds = schedule.shifts.map((shift: Shift) => shift.id);
+    const retained: Record<string, ShiftReminderConfig> = {};
+    Object.keys(settings.byShift).forEach((id: string) => {
+      if (validIds.includes(id)) retained[id] = settings.byShift[id].normalized();
+    });
+    settings.byShift = retained;
+    await ReminderScheduler.cancelPublished(context);
+
+    const enabledConfigs = Object.keys(settings.byShift).some((id: string) => {
+      const config = settings.byShift[id];
+      return (config.startEnabled && config.startMinutesBefore.length > 0) ||
+        (config.endEnabled && config.endMinutesBefore.length > 0);
+    });
+    if (!enabledConfigs) return '提醒设置已保存，当前没有启用的提醒时间';
+    if (!(await ReminderScheduler.notificationEnabled())) {
+      return '提醒设置已保存，但通知权限未开启';
+    }
+
+    const plans = ReminderScheduler.buildPlans(schedule, settings);
+    if (plans.length === 0) return '提醒设置已保存，未来 30 天没有待触发提醒';
+    const selected = plans.slice(0, MAX_ACTIVE_REMINDERS);
+    let published = 0;
+    const p = await preferences.getPreferences(context, { name: STATE_STORE });
+    const ids: number[] = [];
+    await p.put(IDS_KEY, '[]');
+    await p.flush();
+
+    try {
+      await reminderAgentManager.addNotificationSlot({
+        notificationType: notificationManager.SlotType.SOCIAL_COMMUNICATION
+      });
+    } catch (_) {
+      // The slot may already exist. The agent reminder can still use its default slot.
+    }
+
+    for (let index = 0; index < selected.length; index++) {
+      const plan = selected[index];
+      const request: reminderAgentManager.ReminderRequestCalendar = {
+        reminderType: reminderAgentManager.ReminderType.REMINDER_TYPE_CALENDAR,
+        dateTime: {
+          year: plan.triggerAt.getFullYear(),
+          month: plan.triggerAt.getMonth() + 1,
+          day: plan.triggerAt.getDate(),
+          hour: plan.triggerAt.getHours(),
+          minute: plan.triggerAt.getMinutes(),
+          second: 0
+        },
+        title: plan.title,
+        content: plan.content,
+        expiredContent: '该排班提醒已过期',
+        snoozeTimes: 0,
+        ringDuration: 0,
+        notificationId: index + 1,
+        slotType: notificationManager.SlotType.SOCIAL_COMMUNICATION
+      };
+      const id = await reminderAgentManager.publishReminder(request);
+      ids.push(id);
+      published++;
+      await p.put(IDS_KEY, JSON.stringify(ids));
+      await p.flush();
+    }
+    const remaining = plans.length - published;
+    if (remaining > 0) {
+      return '已安排 ' + published.toString() + ' 条提醒；系统最多保留 30 条，另有 ' +
+        remaining.toString() + ' 条将在下次重新安排时补入';
+    }
+    return '已成功安排 ' + published.toString() + ' 条后台提醒';
+  }
+
+  static async cancelPublished(context: common.UIAbilityContext): Promise<void> {
+    const p = await preferences.getPreferences(context, { name: STATE_STORE });
+    const raw = await p.get(IDS_KEY, '[]');
+    let ids: number[] = [];
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw) as number[];
+        if (Array.isArray(parsed)) ids = parsed.filter((id: number) =>
+          Number.isInteger(id) && id > 0);
+      } catch (_) {}
+    }
+    for (const id of ids) {
+      try {
+        await reminderAgentManager.cancelReminder(id);
+      } catch (_) {}
+    }
+    await p.put(IDS_KEY, '[]');
+    await p.flush();
+  }
+
+  private static buildPlans(
+    schedule: ScheduleConfig,
+    settings: ReminderSettings
+  ): ReminderPlan[] {
+    const now = new Date();
+    const plans: ReminderPlan[] = [];
+    for (let offset = 0; offset <= HORIZON_DAYS; offset++) {
+      const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+      const shift = ScheduleDate.shiftFor(date, schedule);
+      if (shift.id === 'none') continue;
+      const config = settings.forShift(shift.id);
+      const start = ReminderScheduler.parseTime(shift.startTime);
+      const end = ReminderScheduler.parseTime(shift.endTime);
+      if (start === null || end === null || start.hour === end.hour && start.minute === end.minute) continue;
+      if (config.startEnabled) {
+        config.startMinutesBefore.forEach((minutes: number) => {
+          const eventAt = new Date(date.getFullYear(), date.getMonth(), date.getDate(),
+            start.hour, start.minute, 0, 0);
+          const triggerAt = new Date(eventAt.getTime() - minutes * 60000);
+          if (triggerAt.getTime() > now.getTime()) {
+            plans.push({
+              key: ScheduleDate.key(date) + '|' + shift.id + '|start|' + minutes.toString(),
+              triggerAt,
+              title: shift.name + ' · 上班提醒',
+              content: minutes === 0 ? '现在到达上班时间' : '距离上班还有 ' + minutes.toString() + ' 分钟'
+            });
+          }
+        });
+      }
+      if (config.endEnabled) {
+        config.endMinutesBefore.forEach((minutes: number) => {
+          let eventAt = new Date(date.getFullYear(), date.getMonth(), date.getDate(),
+            end.hour, end.minute, 0, 0);
+          const startMinutes = start.hour * 60 + start.minute;
+          const endMinutes = end.hour * 60 + end.minute;
+          if (endMinutes <= startMinutes) eventAt = new Date(eventAt.getTime() + 86400000);
+          const triggerAt = new Date(eventAt.getTime() - minutes * 60000);
+          if (triggerAt.getTime() > now.getTime()) {
+            plans.push({
+              key: ScheduleDate.key(date) + '|' + shift.id + '|end|' + minutes.toString(),
+              triggerAt,
+              title: shift.name + ' · 下班提醒',
+              content: minutes === 0 ? '现在到达下班时间' : '距离下班还有 ' + minutes.toString() + ' 分钟'
+            });
+          }
+        });
+      }
+    }
+    plans.sort((a: ReminderPlan, b: ReminderPlan) =>
+      a.triggerAt.getTime() - b.triggerAt.getTime());
+    return plans;
+  }
+
+  private static parseTime(value: string): { hour: number; minute: number } | null {
+    const match = /^(0[0-9]|1[0-9]|2[0-3]):([0-5][0-9])$/.exec(value);
+    if (match === null) return null;
+    return { hour: Number(match[1]), minute: Number(match[2]) };
+  }
+}
