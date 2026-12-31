@@ -96,7 +96,8 @@ export class ScheduleBackupService {
         shift.startTime === shift.endTime)) throw new Error('备份班次时间无效');
     });
     schedule.overrides.forEach((item: DayOverride) => {
-      if (!ScheduleDate.isValidKey(item.dateKey) || !ids.has(item.shiftId)) {
+      if (!ScheduleDate.isValidKey(item.dateKey) ||
+        (item.shiftId !== ScheduleDate.UNASSIGNED_SHIFT_ID && !ids.has(item.shiftId))) {
         throw new Error('备份单日调整引用无效');
       }
       const offset = ScheduleDate.distance(new Date(schedule.anchorDate + 'T00:00:00'),
