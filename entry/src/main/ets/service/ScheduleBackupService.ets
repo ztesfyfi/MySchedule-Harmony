@@ -14,7 +14,14 @@ export class ScheduleBackupService {
       return { id: shift.id, name: shift.name, start: shift.startTime, end: shift.endTime, color: argb };
     });
     const overrides: Record<string, string> = {};
-    schedule.overrides.forEach((item: DayOverride) => { overrides[item.dateKey] = item.shiftId; });
+    const seenOverrideDates = new Set<string>();
+    schedule.overrides.forEach((item: DayOverride) => {
+      if (seenOverrideDates.has(item.dateKey)) {
+        throw new Error('排班包含重复的单日调整日期，未生成备份');
+      }
+      seenOverrideDates.add(item.dateKey);
+      overrides[item.dateKey] = item.shiftId;
+    });
     const safeReminders: Record<string, ShiftReminderConfig> = {};
     Object.keys(reminders.byShift).forEach((id: string) => {
       safeReminders[id] = reminders.byShift[id].normalized();
