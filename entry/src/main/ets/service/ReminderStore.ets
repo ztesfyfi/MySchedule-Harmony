@@ -24,7 +24,9 @@ export class ReminderStore {
     }
     Object.keys(parsed).forEach((shiftId: string) => {
       const item = parsed[shiftId];
-      if (item === null || typeof item !== 'object' || Array.isArray(item)) return;
+      if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+        throw new Error('班次提醒配置格式异常：' + shiftId + '；原始数据已保留');
+      }
       const values = item as Record<string, Object>;
       const booleanKeys = ['startEnabled', 'endEnabled', 'soundEnabled', 'vibrationEnabled'];
       booleanKeys.forEach((key: string) => {
@@ -44,7 +46,7 @@ export class ReminderStore {
     return settings;
   }
 
-  private static readMinutesStrict(value: Object, field: string): number[] {
+  private static readMinutesStrict(value: Object | undefined, field: string): number[] {
     if (value === undefined) return [];
     if (!Array.isArray(value) || value.some((minute: Object) =>
       typeof minute !== 'number' || !Number.isInteger(minute) || minute < 0 || minute > 1440)) {
