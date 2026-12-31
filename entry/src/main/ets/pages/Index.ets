@@ -22,6 +22,7 @@ struct Index {
   @State private newStart: string = '08:00';
   @State private newEnd: string = '20:00';
   @State private newColor: string = '#4F8EF7';
+  @State private shiftEditorError: string = '';
   @State private durationText: string = '365';
   @State private touchStartX: number = 0;
   @State private calendarCellScale: number = 1;
@@ -442,9 +443,11 @@ struct Index {
       return;
     }
     if (hasStart && this.newStart === this.newEnd) {
-      promptAction.showToast({message:'开始和结束时间不能相同，请调整其中一个时间'});
+      this.shiftEditorError='开始和结束时间不能相同，请调整其中一个时间';
+      promptAction.showToast({message:this.shiftEditorError});
       return;
     }
+    this.shiftEditorError='';
     const isEditing=this.editingShiftId.length>0;
     if(isEditing) {
       const target=this.config.shifts.find((s:Shift)=>s.id===this.editingShiftId);
@@ -465,17 +468,112 @@ struct Index {
     this.showShiftEditor=false;
     promptAction.showToast({message:isEditing?'班次已修改':'班次已添加'});
   }
+  private cloneReminderSettings(source: ReminderSettings): ReminderSettings {
+    const copy = new ReminderSettings();
+    Object.keys(source.byShift).forEach((shiftId: string) => {
+      copy.byShift[shiftId] = source.byShift[shiftId].normalized();
+    });
+    return copy;
+  }
+
   private async removeShift(id: string): Promise<void> {
-    if(this.config.shifts.length<=1) {
-      promptAction.showToast({message:'至少保留一个班次'});
+    if (this.scheduleReadOnlyWarning.length > 0) {
+      promptAction.showToast({ message: '排班数据处于只读保护，不能删除班次' });
       return;
     }
-    this.config.shifts=this.config.shifts.filter((s:Shift)=>s.id!==id);
-    this.config.cycleShiftIds=this.config.cycleShiftIds.filter((x:string)=>x!==id);
-    this.config.overrides=this.config.overrides.filter((o:DayOverride)=>o.shiftId!==id);
-    this.config=this.cloneConfig();
-    await this.save();
-    promptAction.showToast({message:'班次及其循环引用、单日覆盖已删除'});
+    if (this.config.shifts.length <= 1) {
+      promptAction.showToast({ message: '至少保留一个班次' });
+      return;
+    }
+    if (!this.config.shifts.some((shift: Shift) => shift.id === id)) {
+      promptAction.showToast({ message: '班次不存在，请刷新后重试' });
+      return;
+    }
+
+    let previousSchedule: ScheduleConfig;
+    let previousReminders: ReminderSettings;
+    try {
+      previousSchedule = this.cloneConfig();
+      previousReminders = await ReminderStore.load(this.context);
+    } catch (error) {
+      promptAction.showToast({ message: '读取当前数据失败，未删除班次：' + String(error) });
+      return;
+    }
+
+    const remainingShifts = previousSchedule.shifts.filter((shift: Shift) => shift.id !== id);
+    const replacementId = remainingShifts[0].id;
+    const nextSchedule = new ScheduleConfig();
+    nextSchedule.anchorDate = previousSchedule.anchorDate;
+    nextSchedule.cycleDaysLimit = previousSchedule.cycleDaysLimit;
+    nextSchedule.shifts = remainingShifts.map((shift: Shift) =>
+      new Shift(shift.id, shift.name, shift.startTime, shift.endTime, shift.color));
+    nextSchedule.cycleShiftIds = previousSchedule.cycleShiftIds.map((shiftId: string) =>
+      shiftId === id ? replacementId : shiftId);
+    nextSchedule.overrides = previousSchedule.overrides.map((item: DayOverride) =>
+      new DayOverride(item.dateKey, item.shiftId === id ? replacementId : item.shiftId));
+
+    const validIds = remainingShifts.map((shift: Shift) => shift.id);
+    const nextReminders = new ReminderSettings();
+    Object.keys(previousReminders.byShift).forEach((shiftId: string) => {
+      if (shiftId !== id && validIds.includes(shiftId)) {
+        nextReminders.byShift[shiftId] = previousReminders.byShift[shiftId].normalized();
+      }
+    });
+
+    try {
+      // Persist both domains before exposing the new in-memory state.
+      await ScheduleStore.save(this.context, nextSchedule);
+      await ReminderStore.replaceAll(this.context, nextReminders, validIds);
+      this.config = await ScheduleStore.load(this.context);
+      this.reminderSettings = this.cloneReminderSettings(nextReminders);
+      this.durationText = this.config.cycleDaysLimit.toString();
+      try {
+        this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+      } catch (error) {
+        throw new Error('班次和提醒配置已写入，但系统提醒重排失败：' + String(error));
+      }
+      promptAction.showToast({
+        message: '班次已删除，相关循环和单日调整已转到「' + remainingShifts[0].name +
+          '」；提醒配置已清理。' + this.reminderStatus
+      });
+    } catch (error) {
+      let scheduleRollbackOk = false;
+      let reminderRollbackOk = false;
+      try {
+        await ScheduleStore.save(this.context, previousSchedule);
+        this.config = await ScheduleStore.load(this.context);
+        this.durationText = this.config.cycleDaysLimit.toString();
+        scheduleRollbackOk = true;
+      } catch (_) {
+        scheduleRollbackOk = false;
+      }
+      try {
+        const oldIds = previousSchedule.shifts.map((shift: Shift) => shift.id);
+        await ReminderStore.replaceAll(this.context, previousReminders, oldIds);
+        this.reminderSettings = await ReminderStore.load(this.context);
+        reminderRollbackOk = true;
+      } catch (_) {
+        reminderRollbackOk = false;
+      }
+      if (scheduleRollbackOk && reminderRollbackOk) {
+        try {
+          this.reminderStatus = await ReminderScheduler.reschedule(this.context, this.config);
+          promptAction.showToast({
+            message: '删除失败，班次与提醒配置已回滚。' + this.reminderStatus
+          });
+        } catch (rollbackError) {
+          promptAction.showToast({
+            message: '删除失败，配置已回滚，但原提醒恢复失败：' + String(rollbackError)
+          });
+        }
+      } else {
+        promptAction.showToast({
+          message: '删除失败且回滚不完整（排班：' + (scheduleRollbackOk ? '成功' : '失败') +
+            '，提醒：' + (reminderRollbackOk ? '成功' : '失败') +
+            '）。请保留应用数据并导出可用备份。'
+        });
+      }
+    }
   }
 
   build() {
@@ -661,12 +759,15 @@ struct Index {
               Column({space:10}) {
                 Text(this.editingShiftId.length>0?'编辑班次':'新建班次').fontSize(16).fontWeight(FontWeight.Bold)
                 TextInput({placeholder:'班次名称，例如：早班',text:this.newShiftName})
-                  .onChange((v:string)=>this.newShiftName=v)
+                  .onChange((v:string)=>{this.newShiftName=v;this.shiftEditorError='';})
                 Row() {
                   Text('开始时间').fontSize(12).fontColor('#667085')
-                  TextInput({text:this.newStart}).width(100).onChange((v:string)=>this.newStart=v)
+                  TextInput({text:this.newStart}).width(100).onChange((v:string)=>{this.newStart=v;this.shiftEditorError='';})
                   Text('结束时间').fontSize(12).fontColor('#667085')
-                  TextInput({text:this.newEnd}).width(100).onChange((v:string)=>this.newEnd=v)
+                  TextInput({text:this.newEnd}).width(100).onChange((v:string)=>{this.newEnd=v;this.shiftEditorError='';})
+                }
+                if (this.shiftEditorError.length > 0) {
+                  Text(this.shiftEditorError).fontSize(12).fontColor('#B42318')
                 }
                 Text('选择颜色（128 色） · 当前 '+this.newColor).fontSize(12).fontColor('#667085')
                 Flex({wrap:FlexWrap.Wrap}) {
